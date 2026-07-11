@@ -239,9 +239,24 @@ export function reduce(state: AppState, event: Event): ReducerResult {
         state.settings.maxResults === nextSettings.maxResults &&
         state.settings.lang === nextSettings.lang &&
         sameManualLocation(state.settings.manualLocation, nextSettings.manualLocation)
+      if (onlyUnitsChanged) {
+        // Skip the refetch (M6) — but still return a *new* screen object.
+        // bridge.ts's dispatch() gates the glasses re-push on
+        // `prev.screen !== state.screen` (reference identity), and units
+        // is read at render time from settings, not baked into the
+        // screen. Reusing the old screen reference here left the display
+        // stuck on the old units until an unrelated interaction happened
+        // to rebuild the screen (field bug 2026-07, Pixel 9 Pro
+        // v1.12.0). Same screen name → next()'s transition validation
+        // doesn't apply; a shallow spread is enough to flip identity.
+        return {
+          state: { ...state, settings: nextSettings, screen: { ...state.screen } },
+          effects: [],
+        }
+      }
       return {
         state: { ...state, settings: nextSettings },
-        effects: onlyUnitsChanged ? [] : [{ type: 'fetch-pois', offset: 0, mode: 'replace' }],
+        effects: [{ type: 'fetch-pois', offset: 0, mode: 'replace' }],
       }
     }
 

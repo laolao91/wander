@@ -988,6 +988,60 @@ describe('settings-changed', () => {
     expect(result.state.settings.units).toBe('metric')
     expect(result.state.settings.lang).toBe('de')
   })
+
+  // ── Field bug 2026-07 (Pixel 9 Pro, v1.12.0): metric toggle never
+  // reached the glasses display. bridge.ts's dispatch() gates every
+  // glasses re-push on `prev.screen !== state.screen` (reference
+  // equality), and M6's units-only fetch-skip left `state.screen`
+  // completely untouched — so the display kept showing the old units
+  // until an unrelated interaction happened to rebuild the screen.
+  // A units-only change must still produce a NEW screen reference
+  // (same name, same contents) so the bridge re-pushes with the new
+  // units. The fetch-skip itself is correct and must stay. ────────────
+
+  it('regression: units-only change on POI_LIST returns a new screen reference so the glasses re-render (no fetch)', () => {
+    const state = listState() // POI_LIST screen, DEFAULT_SETTINGS (imperial)
+    const result = reduce(state, {
+      type: 'settings-changed',
+      settings: {
+        radiusMiles: DEFAULT_SETTINGS.radiusMiles,
+        categories: [...DEFAULT_SETTINGS.categories],
+        units: 'metric',
+        sort: DEFAULT_SETTINGS.sort,
+        maxResults: DEFAULT_SETTINGS.maxResults,
+        manualLocation: DEFAULT_SETTINGS.manualLocation,
+      },
+    })
+    // M6's fetch-skip is preserved: a units-only change fetches nothing.
+    expect(result.effects).toEqual([])
+    expect(result.state.settings.units).toBe('metric')
+    // The actual fix: a fresh screen object, not the old reference —
+    // otherwise bridge.ts never re-pushes and the display stays stale.
+    expect(result.state.screen).not.toBe(state.screen)
+    // Same screen, identical contents — only the identity changes.
+    expect(result.state.screen).toEqual(state.screen)
+  })
+
+  it('regression: units-only change returns a new screen reference on non-list screens too (POI_DETAIL shows distances)', () => {
+    const state: AppState = {
+      ...listState(),
+      screen: { name: 'POI_DETAIL', poi: POI_A },
+    }
+    const result = reduce(state, {
+      type: 'settings-changed',
+      settings: {
+        radiusMiles: DEFAULT_SETTINGS.radiusMiles,
+        categories: [...DEFAULT_SETTINGS.categories],
+        units: 'metric',
+        sort: DEFAULT_SETTINGS.sort,
+        maxResults: DEFAULT_SETTINGS.maxResults,
+        manualLocation: DEFAULT_SETTINGS.manualLocation,
+      },
+    })
+    expect(result.effects).toEqual([])
+    expect(result.state.screen).not.toBe(state.screen)
+    expect(result.state.screen).toEqual(state.screen)
+  })
 })
 
 // ─── H2: retry no longer dead-ends for route/wiki failures ────────────
