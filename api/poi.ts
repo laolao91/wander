@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { resolveLang } from './_lib/lang.js'
 import { applyCors } from './_lib/cors.js'
 import { haversine, bearing } from './_lib/geo.js'
+import { toWikiLang } from './_lib/wikiLang.js'
 import { createRequire } from 'module'
 
 const _require = createRequire(import.meta.url)
@@ -278,7 +279,12 @@ async function fetchWikipedia(
     formatversion: '2',
     origin: '*',
   })
-  const url = `https://${lang}.wikipedia.org/w/api.php?${params.toString()}`
+  // `lang` here is the ORS-flavored code (e.g. `gr`, `cz`) from
+  // src/phone/lib/languages.ts's picker — map it to the ISO 639-1 code
+  // Wikipedia's subdomain scheme actually uses before building the URL.
+  // See api/_lib/wikiLang.ts for why this mapping exists.
+  const wikiLang = toWikiLang(lang)
+  const url = `https://${wikiLang}.wikipedia.org/w/api.php?${params.toString()}`
 
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), WIKI_TIMEOUT_MS)
@@ -316,7 +322,7 @@ async function fetchWikipedia(
         lng: coord.lon,
         wikiTitle,
         wikiSummary: truncateSummary(p.extract ?? null),
-        websiteUrl: `https://${lang}.wikipedia.org/wiki/${encodeURIComponent(wikiTitle)}`,
+        websiteUrl: `https://${wikiLang}.wikipedia.org/wiki/${encodeURIComponent(wikiTitle)}`,
         openingHours: null,
         isOpenNow: null,
         source: 'wikipedia' as const,

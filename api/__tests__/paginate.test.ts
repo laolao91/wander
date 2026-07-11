@@ -1,6 +1,13 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import handler, { paginate, cleanText } from '../wiki.js'
+
+// Safety net: if an assertion inside a test throws before its own
+// `fetchSpy.mockRestore()` runs, this still prevents the spy from leaking
+// into the next test.
+afterEach(() => {
+  vi.restoreAllMocks()
+})
 
 describe('paginate', () => {
   it('returns a single page when text fits', () => {
@@ -119,6 +126,90 @@ describe('wiki handler', () => {
       lang: 'en',
     })
 
+    fetchSpy.mockRestore()
+  })
+
+  // api/route.ts's ORS integration uses `gr`/`cz` as its language enum
+  // codes (matching src/phone/lib/languages.ts's picker), but those are
+  // not real Wikipedia subdomains: gr.wikipedia.org doesn't exist at the
+  // DNS level (Greek Wikipedia is at el.wikipedia.org), and cz.wikipedia.org
+  // only works today via a legacy redirect to cs.wikipedia.org. The
+  // Wikipedia-subdomain fetch must use the mapped ISO code, not the raw
+  // ORS code, while the `lang` field the client requested is still echoed
+  // back unchanged.
+  it('maps gr -> el.wikipedia.org for the full-extract fetch', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const u = url.toString()
+      if (u.includes('/w/api.php')) {
+        expect(u).toContain('https://el.wikipedia.org/')
+        expect(u).not.toContain('gr.wikipedia.org')
+        return {
+          ok: true,
+          json: async () => ({
+            query: { pages: [{ title: 'Acropolis', extract: 'An ancient site.' }] },
+          }),
+        } as Response
+      }
+      throw new Error(`unexpected fetch: ${u}`)
+    })
+
+    const { req, res } = mockReqRes({ title: 'Acropolis', lang: 'gr' })
+    await handler(req, res)
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(res.statusCode).toBe(200)
+    // The response still reports the language the client asked for, not
+    // the internal Wikipedia-subdomain mapping.
+    expect((res.body as { lang: string }).lang).toBe('gr')
+
+    fetchSpy.mockRestore()
+  })
+
+  it('maps cz -> cs.wikipedia.org for the full-extract fetch', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const u = url.toString()
+      if (u.includes('/w/api.php')) {
+        expect(u).toContain('https://cs.wikipedia.org/')
+        expect(u).not.toContain('cz.wikipedia.org')
+        return {
+          ok: true,
+          json: async () => ({
+            query: { pages: [{ title: 'Praha', extract: 'A city.' }] },
+          }),
+        } as Response
+      }
+      throw new Error(`unexpected fetch: ${u}`)
+    })
+
+    const { req, res } = mockReqRes({ title: 'Praha', lang: 'cz' })
+    await handler(req, res)
+
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect(res.statusCode).toBe(200)
+    expect((res.body as { lang: string }).lang).toBe('cz')
+
+    fetchSpy.mockRestore()
+  })
+
+  it('leaves unmapped language codes (e.g. de) unchanged in the fetch URL', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const u = url.toString()
+      if (u.includes('/w/api.php')) {
+        expect(u).toContain('https://de.wikipedia.org/')
+        return {
+          ok: true,
+          json: async () => ({
+            query: { pages: [{ title: 'Berlin', extract: 'A city.' }] },
+          }),
+        } as Response
+      }
+      throw new Error(`unexpected fetch: ${u}`)
+    })
+
+    const { req, res } = mockReqRes({ title: 'Berlin', lang: 'de' })
+    await handler(req, res)
+
+    expect(res.statusCode).toBe(200)
     fetchSpy.mockRestore()
   })
 })

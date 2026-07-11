@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { resolveLang } from './_lib/lang.js'
 import { applyCors } from './_lib/cors.js'
+import { toWikiLang } from './_lib/wikiLang.js'
 
 /**
  * GET /api/wiki?title=<url-encoded wikipedia page title>
@@ -69,7 +70,13 @@ async function fetchFullExtract(title: string, lang: string): Promise<string[] |
     titles: title,
     origin: '*',
   })
-  const url = `https://${lang}.wikipedia.org/w/api.php?${params.toString()}`
+  // `lang` here is the ORS-flavored code (e.g. `gr`, `cz`) from
+  // src/phone/lib/languages.ts's picker — map it to the ISO 639-1 code
+  // Wikipedia's subdomain scheme actually uses before building the URL.
+  // See api/_lib/wikiLang.ts for why this mapping exists. The `lang`
+  // field returned to the client (in the handler above) still reflects
+  // the originally-requested code, unmapped.
+  const url = `https://${toWikiLang(lang)}.wikipedia.org/w/api.php?${params.toString()}`
   const r = await fetchWithTimeout(url)
   if (!r.ok) return null
 
