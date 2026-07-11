@@ -153,3 +153,57 @@ describe('poi handler wikipedia language mapping', () => {
     fetchSpy.mockRestore()
   })
 })
+
+describe('poi handler resilience to a failing wikipedia source', () => {
+  // A real Wikipedia outage (unrelated to language codes) should degrade
+  // gracefully — the wiki-sourced `landmark` category comes back empty,
+  // but OSM-sourced categories (and the request as a whole) still succeed.
+  // Before this fix, fetchWikipedia's rejection propagated through the
+  // handler's top-level Promise.all and 502'd the entire request.
+  it('degrades to OSM-only results (no 502) when the wikipedia fetch throws', async () => {
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (url) => {
+      const u = url.toString()
+      if (u.includes('wikipedia.org')) {
+        // Simulates the DNS-level failure independently verified for
+        // gr.wikipedia.org (or any other Wikipedia outage/network error).
+        throw new Error('getaddrinfo ENOTFOUND gr.wikipedia.org')
+      }
+      if (u.includes('overpass')) {
+        return {
+          ok: true,
+          text: async () =>
+            JSON.stringify({
+              elements: [
+                {
+                  type: 'node',
+                  id: 1,
+                  lat: 40.71,
+                  lon: -73.9,
+                  tags: { name: 'Test Park', leisure: 'park' },
+                },
+              ],
+            }),
+        } as Response
+      }
+      throw new Error(`unexpected fetch: ${u}`)
+    })
+
+    const { req, res } = mockReqRes({
+      lat: '40.7',
+      lng: '-73.9',
+      categories: 'landmark,park',
+      lang: 'gr',
+    })
+    await handler(req, res)
+
+    // The request as a whole must succeed even though the wikipedia
+    // source failed outright.
+    expect(res.statusCode).toBe(200)
+    const body = res.body as PoiBody
+    expect(body.items.some((p) => p.category === 'park' && p.name === 'Test Park')).toBe(true)
+    // No landmark items since the only wikipedia-sourced category failed.
+    expect(body.items.some((p) => p.category === 'landmark')).toBe(false)
+
+    fetchSpy.mockRestore()
+  })
+})

@@ -212,8 +212,21 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       (c) => c !== 'landmark' && enabled.has(c),
     )
 
+    // Wikipedia is one of two independent sources merged below. If it
+    // throws (outage, DNS failure, timeout abort, etc.) we don't want that
+    // to fail the *entire* request — degrade to OSM-only data (the
+    // `landmark` category comes back empty) rather than 502ing everything,
+    // including categories OSM alone can satisfy. fetchOverpass already
+    // returns [] internally when every mirror fails (see raceOverpass), so
+    // it doesn't need the same treatment here.
     const [wiki, osm] = await Promise.all([
-      wantsWikiCategories ? fetchWikipedia(lat, lng, radiusM, lang) : Promise.resolve([]),
+      wantsWikiCategories
+        ? fetchWikipedia(lat, lng, radiusM, lang).catch((err) => {
+            const msg = err instanceof Error ? err.message : 'unknown error'
+            console.error('[poi] wikipedia source failed, degrading to OSM-only', msg)
+            return []
+          })
+        : Promise.resolve([]),
       wantsOverpass ? fetchOverpass(lat, lng, radiusM, enabled) : Promise.resolve([]),
     ])
     console.log('[poi] sources', JSON.stringify({ wiki: wiki.length, osm: osm.length }))
