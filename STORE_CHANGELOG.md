@@ -1,3 +1,10 @@
+v1.13 — Bug fixes & performance.
+
+• Fixed: switching between metric and imperial units now updates your glasses display right away, instead of waiting for the next screen change
+• Fixed: selecting Greek or Czech no longer breaks nearby places and article lookups
+• Faster, smaller map updates while navigating
+• Updated to the latest Even Hub platform SDK
+
 v1.12 — Reliability fixes & language support.
 
 • Fixed: your settings (incl. manual location) now always reach your glasses on launch

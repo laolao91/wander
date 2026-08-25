@@ -5,6 +5,30 @@ All notable changes to Wander will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.0] - 2026-07-17
+
+Toolchain update: `@evenrealities/even_hub_sdk` 0.0.11 → 0.0.12, `even-toolkit` 1.7.2 →
+1.7.7, `@evenrealities/evenhub-cli` 0.1.12 → 0.1.13, `@evenrealities/evenhub-simulator`
+0.7.2 → 0.8.0. SDK 0.0.12 adds an optional `zOrderIndex` on list/text/image containers
+for controlling front/back stacking order on a page — not adopted here, since Wander's
+existing screens already lay containers out without overlap; kept as a documented option
+for future screens. SDK 0.0.12 also moves image raw data updates to internal LZ4
+compression for smaller/faster transfers — this is transparent to callers (no code
+change needed) and directly benefits `pushMinimap()`'s per-tick BLE image pushes during
+navigation, but **is unconfirmed on real hardware** (the simulator has no BLE/image
+pipeline) — needs a UAT pass before this build is fully trusted. The new CLI also added
+stricter `app.json` validation, which caught a real pre-existing manifest bug: the
+`supported_languages` field had drifted to list all 20 of the in-app Language picker's
+codes (added in v1.12/Task 18), but that manifest field is a fixed, unrelated 8-code
+store-locale enum (`en`/`de`/`fr`/`es`/`it`/`zh`/`ja`/`ko`) — trimmed to the 7 of those
+already true (`en`/`de`/`es`/`fr`/`it`/`ja`/`zh`). This did not affect the in-app language
+feature at all (that's driven by `ORS_SUPPORTED_LANGS` in code, untouched) but had been
+silently invalid since v1.12 and would have blocked packing under this CLI regardless of
+the SDK bump. Also carries forward two fixes already committed to `main` after v1.12
+shipped but never released: the metric/imperial units toggle now redraws the glasses
+display immediately (`61166fe`), and Greek/Czech language selection no longer breaks
+Wikipedia lookups via an unresolvable subdomain (`54404ed`, `0c27751`).
+
 ## [1.12.0] - 2026-07-04
 
 Full fix pass from a fresh code review (`Wander_v2_Research.md`): fixed 3 High-severity

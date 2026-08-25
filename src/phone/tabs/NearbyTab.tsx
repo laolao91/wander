@@ -15,6 +15,7 @@ import type { PhoneState, PhoneEvent, ManualLocation } from '../types'
 import type { Poi } from '../../glasses/api'
 import { LocationSearchForm } from '../components/LocationSearchForm'
 import { formatDistance } from '../utils/formatDistance'
+import { mapsUrl } from '../utils/mapsUrl'
 import { defaultOpenUrl } from '../../glasses/effects'
 
 // ─── Category display names (API → human label) ───────────────────────────
@@ -50,10 +51,6 @@ function groupByCategory(pois: readonly Poi[]): Map<string, Poi[]> {
     map.set(p.category, bucket)
   }
   return map
-}
-
-function mapsUrl(poi: Poi): string {
-  return `https://www.google.com/maps/search/?api=1&query=${poi.lat},${poi.lng}`
 }
 
 // ─── Sub-components ───────────────────────────────────────────────────────
