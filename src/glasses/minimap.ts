@@ -38,10 +38,14 @@ const TILE_API_BASE = import.meta.env.DEV
 // ─── Public dimensions (matches render.ts NAV_ACTIVE layout) ───────────
 
 export const MINIMAP_WIDTH = 240
-// NAV_ACTIVE's body column is 216px tall (DISPLAY_HEIGHT - NAV_HEADER_HEIGHT,
-// see render.ts). 200px leaves an 8px margin top/bottom when centred via
-// render.ts's NAV_MAP_Y instead of running edge-to-edge.
-export const MINIMAP_HEIGHT = 200
+// The host enforces a hard cap on image container size — confirmed via
+// the simulator: "image container size WxH exceeds maximum 288x144"
+// (RebuildPageContainer validation rejects the whole page, silently
+// dropping the image container, if exceeded). 144 is the tallest this
+// can legally be; NAV_ACTIVE's body column is 216px tall, so this still
+// leaves real margin, just not as much as an (invalid) edge-to-edge fit
+// would. Do not raise this past 144 without confirming the limit changed.
+export const MINIMAP_HEIGHT = 144
 /** Inset from canvas edges so route + position triangle don't clip. */
 const MINIMAP_PADDING = 8
 
