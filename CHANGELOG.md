@@ -5,6 +5,33 @@ All notable changes to Wander will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.13.2] - 2026-08-30
+
+Real-hardware bug fix: the NAV_ACTIVE minimap was showing CARTO's "API Key Required"
+watermark instead of street tiles. CartoDB retired anonymous access to its tile CDN
+(`a.basemaps.cartocdn.com`) and now returns a 200 OK placeholder PNG instead of an
+error, so `api/map.ts`'s proxy had no way to detect the failure and relayed the
+placeholder as if it were a real tile. Fixed by adding a `CARTO_API_KEY` env var
+(free tier via carto.com/basemaps/apikey) to the proxied tile URL; the proxy now
+fails loudly (500, triggering the existing black-background fallback) instead of
+relaying the placeholder when the key is missing. Also increased `MINIMAP_HEIGHT`
+120→200px (of the 216px-tall NAV_ACTIVE body column) for a noticeably larger map.
+Toolchain: `@evenrealities/evenhub-cli` 0.1.13 → 0.1.14 (dev-only — fixes
+`evenhub pack` returning a false-success exit code on failure, and auto-stamps
+`min_app_version` in the packed manifest from the SDK's own metadata).
+
+## [1.13.1] - 2026-08-24
+
+Android-only fix for the parked "Open in Maps" bug: Google's cross-platform Maps
+URL redirects to an Android app-handoff `intent://` link that WebKit can't open
+(`net::ERR_UNKNOWN_URL_SCHEME`), and a web page has no way to intercept a redirect
+performed by a different page after the link already opened. New
+`src/phone/utils/mapsUrl.ts` routes Android hosts to an OpenStreetMap pin-drop link
+instead; iOS/desktop get the byte-identical Google Maps link as before — both are
+"view on map" links, not turn-by-turn navigation, which is untouched. Added
+`https://www.openstreetmap.org` to `app.json`'s network whitelist. (Shipped in
+commit `55004d4`; this entry backfills the changelog, which was missed at the time.)
+
 ## [1.13.0] - 2026-07-17
 
 Toolchain update: `@evenrealities/even_hub_sdk` 0.0.11 → 0.0.12, `even-toolkit` 1.7.2 →

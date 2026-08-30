@@ -1,7 +1,9 @@
-v1.13 — Bug fixes & performance.
+v1.13.2 — Bug fixes & performance.
 
 • Fixed: switching between metric and imperial units now updates your glasses display right away, instead of waiting for the next screen change
 • Fixed: selecting Greek or Czech no longer breaks nearby places and article lookups
+• Fixed: "Open in Maps" no longer fails on some Android phones
+• Fixed: the navigation map now shows real street tiles instead of a placeholder graphic, and is noticeably bigger
 • Faster, smaller map updates while navigating
 • Updated to the latest Even Hub platform SDK
 

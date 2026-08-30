@@ -10,7 +10,15 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
  * 4-bit greyscale display: background → gray4 0–1, streets → gray4
  * 6–9, white route overlay → gray4 15.
  *
- * Attribution (required by CartoDB ToS):
+ * CARTO retired anonymous access to this CDN — requests now need an API
+ * key (`CARTO_API_KEY` env var, set in Vercel project settings). Get a
+ * free one at https://carto.com/basemaps/apikey/ (5M requests/month fair
+ * use, no account needed — just email + the domain this runs on). Without
+ * the key, CARTO returns a 200 OK PNG that reads "API Key Required"
+ * instead of an error, so we short-circuit before fetching rather than
+ * proxy that placeholder through as if it were a real tile.
+ *
+ * Attribution (required by CARTO's ToS, key or not):
  *   © OpenStreetMap contributors, © CARTO
  *
  * GET /api/map?z={z}&x={x}&y={y}
@@ -39,7 +47,14 @@ export default async function handler(
     return
   }
 
-  const tileUrl = `https://a.basemaps.cartocdn.com/dark_nolabels/${zi}/${xi}/${yi}.png`
+  const apiKey = process.env.CARTO_API_KEY
+  if (!apiKey) {
+    console.error('[map] CARTO_API_KEY is not set — see api/map.ts header')
+    res.status(500).json({ error: 'tile provider not configured' })
+    return
+  }
+
+  const tileUrl = `https://a.basemaps.cartocdn.com/dark_nolabels/${zi}/${xi}/${yi}.png?key=${apiKey}`
 
   const ctrl = new AbortController()
   const timeout = setTimeout(() => ctrl.abort(), 6000)

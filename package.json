@@ -1,7 +1,7 @@
 {
   "name": "wander",
   "private": true,
-  "version": "1.13.1",
+  "version": "1.13.2",
   "type": "module",
   "description": "Point-of-interest discovery and walking navigation for Even Realities G2 smart glasses.",
   "author": "Steven Lao",
@@ -24,7 +24,7 @@
     "react-dom": "^19.2.5"
   },
   "devDependencies": {
-    "@evenrealities/evenhub-cli": "^0.1.13",
+    "@evenrealities/evenhub-cli": "^0.1.14",
     "@evenrealities/evenhub-simulator": "^0.8.0",
     "@tailwindcss/vite": "^4.2.2",
     "@types/node": "^22.10.5",

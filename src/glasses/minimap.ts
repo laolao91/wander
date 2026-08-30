@@ -38,7 +38,10 @@ const TILE_API_BASE = import.meta.env.DEV
 // ─── Public dimensions (matches render.ts NAV_ACTIVE layout) ───────────
 
 export const MINIMAP_WIDTH = 240
-export const MINIMAP_HEIGHT = 120
+// NAV_ACTIVE's body column is 216px tall (DISPLAY_HEIGHT - NAV_HEADER_HEIGHT,
+// see render.ts). 200px leaves an 8px margin top/bottom when centred via
+// render.ts's NAV_MAP_Y instead of running edge-to-edge.
+export const MINIMAP_HEIGHT = 200
 /** Inset from canvas edges so route + position triangle don't clip. */
 const MINIMAP_PADDING = 8
 
