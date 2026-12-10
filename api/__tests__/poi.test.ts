@@ -207,3 +207,74 @@ describe('poi handler resilience to a failing wikipedia source', () => {
     fetchSpy.mockRestore()
   })
 })
+
+describe('poi handler wikipedia completeness', () => {
+  type Page = {
+    pageid: number
+    title: string
+    description?: string
+    extract?: string
+    coordinates: Array<{ lat: number; lon: number }>
+  }
+  const page = (pageid: number, extra: Partial<Page> = {}): Page => ({
+    pageid,
+    title: `Place ${pageid}`,
+    coordinates: [{ lat: 40.7 + pageid / 1000, lon: -73.9 }],
+    ...extra,
+  })
+  const CONTINUE = { excontinue: 20, continue: '||coordinates|description' }
+
+  type Body = { items: Array<{ name: string; wikiSummary: string | null }> }
+
+  async function run(replies: Array<object | Error>) {
+    const queue = [...replies]
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => {
+      const reply = queue.shift()
+      if (!reply || reply instanceof Error) throw reply ?? new Error('unexpected fetch')
+      return new Response(JSON.stringify(reply))
+    })
+    const { req, res } = mockReqRes({ lat: '40.7', lng: '-73.9', categories: 'landmark', lang: 'en' })
+    await handler(req, res)
+    const urls = spy.mock.calls.map((c) => new URL(String(c[0])))
+    return { status: res.statusCode, items: (res.body as Body).items, urls }
+  }
+
+  it('asks for all coordinates and descriptions', async () => {
+    const { urls } = await run([{ query: { pages: [page(1)] } }])
+    const q = urls[0].searchParams
+    expect(q.get('colimit')).toBe('max')
+    expect(q.get('exlimit')).toBe('max')
+    expect(q.get('prop')).toBe('coordinates|extracts|description')
+  })
+
+  it('fetches remaining summaries', async () => {
+    const { items, urls } = await run([
+      { continue: CONTINUE, query: { pages: [page(1, { extract: 'One.' }), page(2)] } },
+      { query: { pages: [page(1), page(2, { extract: 'Two.' })] } },
+    ])
+    expect(urls[1].searchParams.get('excontinue')).toBe('20')
+    expect(urls[1].searchParams.get('continue')).toBe('||coordinates|description')
+    expect(items.map((i) => i.wikiSummary)).toEqual(['One.', 'Two.'])
+  })
+
+  it('keeps places when the second request fails', async () => {
+    const { status, items } = await run([
+      { continue: CONTINUE, query: { pages: [page(1, { extract: 'One.' }), page(2)] } },
+      new Error('network down'),
+    ])
+    expect(status).toBe(200)
+    expect(items.map((i) => i.wikiSummary)).toEqual(['One.', null])
+  })
+
+  it('makes one request when there is no continue', async () => {
+    const { urls } = await run([{ query: { pages: [page(1)] } }])
+    expect(urls).toHaveLength(1)
+  })
+
+  it('drops broadcasters, keeps undescribed pages', async () => {
+    const { items } = await run([
+      { query: { pages: [page(1, { description: 'Radio station in New York City' }), page(2)] } },
+    ])
+    expect(items.map((i) => i.name)).toEqual(['Place 2'])
+  })
+})

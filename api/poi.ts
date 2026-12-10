@@ -4,6 +4,7 @@ import { applyCors } from './_lib/cors.js'
 import { haversine, bearing } from './_lib/geo.js'
 import { toWikiLang } from './_lib/wikiLang.js'
 import { APP_IDENTITY } from './_lib/identity.js'
+import { isNonPlace } from './_lib/nonPlace.js'
 import { createRequire } from 'module'
 
 const _require = createRequire(import.meta.url)
@@ -284,10 +285,12 @@ async function fetchWikipedia(
     ggscoord: `${lat}|${lng}`,
     ggsradius: String(safeRadius),
     ggslimit: '30',
-    prop: 'coordinates|extracts',
+    prop: 'coordinates|extracts|description',
+    // Defaults to 10, which silently drops every later page.
+    colimit: 'max',
     exintro: '1',
     explaintext: '1',
-    exlimit: '30',
+    exlimit: 'max', // 20 per request; the rest come from the follow-up below
     format: 'json',
     formatversion: '2',
     origin: '*',
@@ -297,32 +300,53 @@ async function fetchWikipedia(
   // Wikipedia's subdomain scheme actually uses before building the URL.
   // See api/_lib/wikiLang.ts for why this mapping exists.
   const wikiLang = toWikiLang(lang)
-  const url = `https://${wikiLang}.wikipedia.org/w/api.php?${params.toString()}`
-
-  const ctrl = new AbortController()
-  const timer = setTimeout(() => ctrl.abort(), WIKI_TIMEOUT_MS)
-  let r: Response
-  try {
-    r = await fetch(url, {
-      headers: { 'User-Agent': APP_IDENTITY, Accept: 'application/json' },
-      signal: ctrl.signal,
-    })
-  } finally {
-    clearTimeout(timer)
-  }
-  if (!r.ok) return []
 
   type WikiPage = {
     pageid: number
     title: string
+    description?: string
     extract?: string
     coordinates?: Array<{ lat: number; lon: number; primary?: string }>
   }
-  const data = (await r.json()) as { query?: { pages?: WikiPage[] } }
-  const pages = data.query?.pages ?? []
+  type WikiReply = {
+    continue?: Record<string, string | number>
+    query?: { pages?: WikiPage[] }
+  }
+
+  // One time budget covers both requests.
+  const ctrl = new AbortController()
+  const timer = setTimeout(() => ctrl.abort(), WIKI_TIMEOUT_MS)
+  const request = async (extra: Record<string, string | number> = {}): Promise<WikiReply> => {
+    const query = new URLSearchParams(params)
+    for (const [key, value] of Object.entries(extra)) query.set(key, String(value))
+    const r = await fetch(`https://${wikiLang}.wikipedia.org/w/api.php?${query.toString()}`, {
+      headers: { 'User-Agent': APP_IDENTITY, Accept: 'application/json' },
+      signal: ctrl.signal,
+    })
+    if (!r.ok) throw new Error(`wikipedia -> ${r.status}`)
+    return (await r.json()) as WikiReply
+  }
+
+  let pages: WikiPage[]
+  try {
+    const first = await request()
+    pages = first.query?.pages ?? []
+    if (first.continue) {
+      try {
+        const rest = await request(first.continue)
+        const extracts = new Map(rest.query?.pages?.map((p) => [p.pageid, p.extract]))
+        pages = pages.map((p) => ({ ...p, extract: p.extract ?? extracts.get(p.pageid) }))
+      } catch (err) {
+        // Summaries are a bonus; losing them must not lose the places.
+        console.warn('[poi] remaining wikipedia summaries failed', err)
+      }
+    }
+  } finally {
+    clearTimeout(timer)
+  }
 
   return pages
-    .filter((p) => p.coordinates?.[0])
+    .filter((p) => p.coordinates?.[0] && !isNonPlace(p.description))
     .map((p) => {
       const coord = p.coordinates![0]
       const wikiTitle = p.title.replace(/\s/g, '_')
