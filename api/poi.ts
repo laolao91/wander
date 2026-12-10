@@ -4,6 +4,9 @@ import { applyCors } from './_lib/cors.js'
 import { haversine, bearing } from './_lib/geo.js'
 import { toWikiLang } from './_lib/wikiLang.js'
 import { APP_IDENTITY } from './_lib/identity.js'
+import { ALL_CATEGORIES, type Category } from './_lib/category.js'
+import { searchGeoapify, type RawPlace } from './_lib/geoapify.js'
+import { areaOf, cacheKey, readPlaces, savePlaces } from './_lib/placeCache.js'
 import { isNonPlace } from './_lib/nonPlace.js'
 import { isViolentEvent } from './_lib/violentEvent.js'
 import { createRequire } from 'module'
@@ -67,6 +70,12 @@ const WIKI_MAX_FOLLOW_UPS = WIKI_REQUEST_LIMIT / 20 - 1
 // serverless function limit (10s Hobby). Overpass's own timeout directive
 // (`[timeout:N]`) is set lower to encourage fast fail.
 const OVERPASS_TIMEOUT_MS = 7000
+// Shorter when Geoapify has already used part of the time.
+const OVERPASS_FALLBACK_TIMEOUT_MS = 4000
+// Wider than half an area, so one saved search covers everyone inside it.
+const AREA_MARGIN_M = 100
+// The first app version that shows the credits Geoapify requires.
+const GEOAPIFY_MIN_CLIENT = [1, 13, 3]
 
 // Overpass main endpoint is frequently overloaded ("Dispatcher_Client timeout").
 // Try mirrors in order until one returns parseable JSON. Kumi Systems is the
@@ -76,16 +85,6 @@ const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
 ]
-
-type Category =
-  | 'landmark'
-  | 'park'
-  | 'museum'
-  | 'religion'
-  | 'art'
-  | 'library'
-  | 'food'
-  | 'nightlife'
 
 const CATEGORY_ICON: Record<Category, string> = {
   landmark: '\u2605', // ★
@@ -97,17 +96,6 @@ const CATEGORY_ICON: Record<Category, string> = {
   food: '\u25C6', // ◆
   nightlife: '\u25CF', // ●
 }
-
-const ALL_CATEGORIES: Category[] = [
-  'landmark',
-  'park',
-  'museum',
-  'religion',
-  'art',
-  'library',
-  'food',
-  'nightlife',
-]
 
 // Categories to query from Overpass. Wikipedia covers landmark/park/museum
 // reasonably well on its own; Overpass fills the infrastructure gap.
@@ -215,33 +203,39 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   try {
     const wantsWikiCategories = enabled.has('landmark')
-    const wantsOverpass = ALL_CATEGORIES.some(
-      (c) => c !== 'landmark' && enabled.has(c),
-    )
+    const wantsPlaces = ALL_CATEGORIES.some((c) => c !== 'landmark' && enabled.has(c))
 
-    // Wikipedia is one of two independent sources merged below. If it
-    // throws (outage, DNS failure, timeout abort, etc.) we don't want that
-    // to fail the *entire* request — degrade to OSM-only data (the
-    // `landmark` category comes back empty) rather than 502ing everything,
-    // including categories OSM alone can satisfy. fetchOverpass already
-    // returns [] internally when every mirror fails (see raceOverpass), so
-    // it doesn't need the same treatment here.
-    const NO_WIKI: WikiResult = { places: [], nonPlaces: [] }
-    const [wiki, osm] = await Promise.all([
+    // Two independent sources. Either can fail without failing the request:
+    // installed apps replace the current screen on an error.
+    const NOTHING: PlacesResult = { places: [], degraded: false }
+    const [wiki, other] = await Promise.all([
       wantsWikiCategories
-        ? fetchWikipedia(lat, lng, radiusM, lang).catch((err) => {
+        ? fetchWikipedia(lat, lng, radiusM, lang).catch((err): WikiResult => {
             const msg = err instanceof Error ? err.message : 'unknown error'
-            console.error('[poi] wikipedia source failed, degrading to OSM-only', msg)
-            return NO_WIKI
+            console.error('[poi] wikipedia source failed', msg)
+            return { places: [], nonPlaces: [], degraded: true }
           })
-        : Promise.resolve(NO_WIKI),
-      wantsOverpass ? fetchOverpass(lat, lng, radiusM, enabled) : Promise.resolve([]),
+        : Promise.resolve<WikiResult>({ places: [], nonPlaces: [], degraded: false }),
+      wantsPlaces
+        ? findPlaces({
+            lat,
+            lng,
+            radiusM,
+            categories: enabled,
+            lang,
+            useGeoapify: showsCredits(req.query.client),
+          })
+        : Promise.resolve(NOTHING),
     ])
-    console.log('[poi] sources', JSON.stringify({ wiki: wiki.places.length, osm: osm.length }))
+    const degraded = wiki.degraded || other.degraded
+    console.log(
+      '[poi] sources',
+      JSON.stringify({ wiki: wiki.places.length, other: other.places.length, degraded }),
+    )
 
     // Installed apps replace the current screen, even mid-navigation, when
     // a refresh comes back empty. A radio station beats that.
-    const found = [...wiki.places, ...osm]
+    const found = [...wiki.places, ...other.places]
     const deduped = dedupe(found.length > 0 ? found : wiki.nonPlaces)
     const filtered = deduped.filter((p) => enabled.has(p.category))
     const allMerged = filtered
@@ -269,9 +263,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }),
     )
 
-    res.setHeader('Cache-Control', 's-maxage=60, stale-while-revalidate=300')
+    // An outage answer must not outlive the outage.
+    res.setHeader(
+      'Cache-Control',
+      degraded ? 'no-store' : 's-maxage=60, stale-while-revalidate=300',
+    )
     res.setHeader('Vary', 'Accept-Language')
-    res.status(200).json({ items, hasMore })
+    res.status(200).json({ items, hasMore, ...(degraded ? { degraded: true } : {}) })
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'unknown error'
     console.error('[poi] fail', msg)
@@ -279,9 +277,86 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 }
 
+// ─── Places ────────────────────────────────────────────────────────────────
+
+type PlacesResult = { places: LiteP[]; degraded: boolean }
+
+/** True for app versions that display the credits Geoapify requires. */
+function showsCredits(client: unknown): boolean {
+  const match = typeof client === 'string' ? /^(\d+)\.(\d+)\.(\d+)$/.exec(client) : null
+  if (!match) return false
+  for (let i = 0; i < GEOAPIFY_MIN_CLIENT.length; i++) {
+    const diff = Number(match[i + 1]) - GEOAPIFY_MIN_CLIENT[i]
+    if (diff !== 0) return diff > 0
+  }
+  return true
+}
+
+/** Everything except landmarks: saved results, Geoapify, then Overpass. */
+async function findPlaces(q: {
+  lat: number
+  lng: number
+  radiusM: number
+  categories: Set<Category>
+  lang: string
+  useGeoapify: boolean
+}): Promise<PlacesResult> {
+  if (!q.useGeoapify) {
+    const places = await fetchOverpass(q.lat, q.lng, q.radiusM, q.categories, OVERPASS_TIMEOUT_MS)
+    return { places: places ?? [], degraded: places === null }
+  }
+
+  const forUser = (raw: RawPlace[]): LiteP[] =>
+    raw.filter((p) => haversine(q.lat, q.lng, p.lat, p.lng) <= q.radiusM).map(rawToPoi)
+
+  const search = {
+    ...areaOf(q.lat, q.lng),
+    radiusM: q.radiusM + AREA_MARGIN_M,
+    categories: q.categories,
+    lang: q.lang,
+  }
+  const key = cacheKey(search)
+  const saved = await readPlaces(key)
+  if (saved?.fresh) return { places: forUser(saved.places), degraded: false }
+
+  try {
+    const raw = await searchGeoapify(search)
+    await savePlaces(key, raw)
+    return { places: forUser(raw), degraded: false }
+  } catch (err) {
+    console.error('[poi] geoapify failed', err instanceof Error ? err.message : 'unknown error')
+  }
+  if (saved) return { places: forUser(saved.places), degraded: true }
+
+  const backup = await fetchOverpass(
+    q.lat,
+    q.lng,
+    q.radiusM,
+    q.categories,
+    OVERPASS_FALLBACK_TIMEOUT_MS,
+  )
+  return { places: backup ?? [], degraded: true }
+}
+
+function rawToPoi(p: RawPlace): LiteP {
+  return {
+    id: p.id,
+    name: p.name,
+    category: p.category,
+    categoryIcon: CATEGORY_ICON[p.category],
+    lat: p.lat,
+    lng: p.lng,
+    wikiTitle: null,
+    wikiSummary: null,
+    websiteUrl: p.websiteUrl,
+    ...parseOpeningHours(p.hoursRaw),
+    source: 'osm',
+  }
+}
+
 // ─── Wikipedia ─────────────────────────────────────────────────────────────
 
-type WikiResult = { places: LiteP[]; nonPlaces: LiteP[] }
+type WikiResult = { places: LiteP[]; nonPlaces: LiteP[]; degraded: boolean }
 
 async function fetchWikipedia(
   lat: number,
@@ -386,6 +461,7 @@ async function fetchWikipedia(
   return {
     places: toPois(nearest.filter((p) => !isNonPlace(p.description)).slice(0, WIKI_KEEP)),
     nonPlaces: toPois(nearest.filter((p) => isNonPlace(p.description)).slice(0, WIKI_KEEP)),
+    degraded: false,
   }
 }
 
@@ -396,7 +472,8 @@ async function fetchOverpass(
   lng: number,
   radiusM: number,
   enabled: Set<Category>,
-): Promise<Omit<Poi, 'distanceMiles' | 'distanceMeters' | 'bearingDegrees' | 'walkMinutes'>[]> {
+  timeoutMs: number,
+): Promise<LiteP[] | null> {
   const radius = Math.round(radiusM)
 
   // Build a single Overpass query combining all enabled OSM categories.
@@ -426,8 +503,8 @@ out center tags 100;`
   // Race all mirrors in parallel. The first one that returns parseable JSON
   // wins. Sequential fallback used to blow Vercel's 10s function budget
   // when a mirror hung — parallelizing keeps worst-case at a single timeout.
-  const elements = await raceOverpass(query)
-  if (elements === null) return []
+  const elements = await raceOverpass(query, timeoutMs)
+  if (elements === null) return null
 
   const results = elements
     .map((el) => {
@@ -480,6 +557,7 @@ out center tags 100;`
  */
 async function raceOverpass(
   query: string,
+  timeoutMs: number,
 ): Promise<Array<{
   type: 'node' | 'way' | 'relation'
   id: number
@@ -499,7 +577,7 @@ async function raceOverpass(
 
   const attempts = OVERPASS_ENDPOINTS.map(async (endpoint): Promise<El[]> => {
     const ctrl = new AbortController()
-    const timer = setTimeout(() => ctrl.abort(), OVERPASS_TIMEOUT_MS)
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs)
     try {
       const r = await fetch(endpoint, {
         method: 'POST',
@@ -546,9 +624,9 @@ type LiteP = Omit<
 
 /**
  * Drop near-duplicate POIs. Two results collapse if they are within
- * DEDUP_RADIUS_M meters AND their names share a meaningful prefix or
- * one contains the other. Wikipedia wins on ties. Two Wikipedia pages are
- * never duplicates of each other, however close or similarly named.
+ * DEDUP_RADIUS_M meters AND their names match. Wikipedia wins on ties.
+ * Two Wikipedia pages are never duplicates. A Wikipedia page and a place
+ * need the same name; two places only need similar ones.
  */
 function dedupe(items: LiteP[]): LiteP[] {
   const kept: LiteP[] = []
@@ -557,7 +635,9 @@ function dedupe(items: LiteP[]): LiteP[] {
       (k) =>
         !(k.source === 'wikipedia' && item.source === 'wikipedia') &&
         haversine(k.lat, k.lng, item.lat, item.lng) < DEDUP_RADIUS_M &&
-        namesLikelySame(k.name, item.name),
+        (k.source === item.source
+          ? namesLikelySame(k.name, item.name)
+          : plainName(k.name) === plainName(item.name)),
     )
     if (dupIdx === -1) {
       kept.push(item)
@@ -566,6 +646,15 @@ function dedupe(items: LiteP[]): LiteP[] {
     }
   }
   return kept
+}
+
+/** Lowercase, without accents or punctuation. */
+function plainName(name: string): string {
+  return name
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]/gu, '')
 }
 
 function namesLikelySame(a: string, b: string): boolean {
