@@ -15,8 +15,8 @@
 
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { applyCors } from './_lib/cors.js'
+import { APP_IDENTITY } from './_lib/identity.js'
 
-const UA = 'Wander/1.0 (Even Realities G2 companion app; steven.lao30@gmail.com)'
 const NOMINATIM_BASE = 'https://nominatim.openstreetmap.org'
 const TIMEOUT_MS = 6000
 
@@ -61,7 +61,7 @@ async function forwardGeocode(q: string, res: VercelResponse) {
 
   try {
     const r = await fetch(url.toString(), {
-      headers: { 'User-Agent': UA, 'Accept-Language': 'en' },
+      headers: { 'User-Agent': APP_IDENTITY, 'Accept-Language': 'en' },
       signal: controller.signal,
     })
 
@@ -111,7 +111,7 @@ async function reverseGeocode(lat: number, lng: number, res: VercelResponse) {
 
   try {
     const r = await fetch(url.toString(), {
-      headers: { 'User-Agent': UA, 'Accept-Language': 'en' },
+      headers: { 'User-Agent': APP_IDENTITY, 'Accept-Language': 'en' },
       signal: controller.signal,
     })
     if (!r.ok) return res.status(502).json({ error: 'Nominatim error', status: r.status })

@@ -3,6 +3,7 @@ import { resolveLang } from './_lib/lang.js'
 import { applyCors } from './_lib/cors.js'
 import { haversine, bearing } from './_lib/geo.js'
 import { toWikiLang } from './_lib/wikiLang.js'
+import { APP_IDENTITY } from './_lib/identity.js'
 import { createRequire } from 'module'
 
 const _require = createRequire(import.meta.url)
@@ -43,7 +44,6 @@ const OpeningHoursParser = _require('opening_hours') as {
  * See WANDER_BUILD_SPEC.md §4 and §5.
  */
 
-const UA = 'Wander/1.0 (Even Realities G2 companion app; steven.lao30@gmail.com)'
 const PAGE_SIZE = 20
 // Hard upstream cap so a malicious or buggy client can't ask for an
 // effectively unbounded merge+sort. Two pages past the spec radius is
@@ -304,7 +304,7 @@ async function fetchWikipedia(
   let r: Response
   try {
     r = await fetch(url, {
-      headers: { 'User-Agent': UA, Accept: 'application/json' },
+      headers: { 'User-Agent': APP_IDENTITY, Accept: 'application/json' },
       signal: ctrl.signal,
     })
   } finally {
@@ -457,7 +457,7 @@ async function raceOverpass(
     try {
       const r = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'User-Agent': UA, 'Content-Type': 'text/plain' },
+        headers: { 'User-Agent': APP_IDENTITY, 'Content-Type': 'text/plain' },
         body: query,
         signal: ctrl.signal,
       })

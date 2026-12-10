@@ -1,4 +1,5 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
+import { APP_IDENTITY } from './_lib/identity.js'
 
 /**
  * Map tile proxy — fetches CARTO dark-style tiles server-side and
@@ -62,7 +63,7 @@ export default async function handler(
   try {
     const upstream = await fetch(tileUrl, {
       headers: {
-        'User-Agent': 'Wander/1.0 (wander-six-phi.vercel.app)',
+        'User-Agent': APP_IDENTITY,
         Accept: 'image/png',
       },
       signal: ctrl.signal,

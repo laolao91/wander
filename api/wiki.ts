@@ -2,6 +2,7 @@ import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { resolveLang } from './_lib/lang.js'
 import { applyCors } from './_lib/cors.js'
 import { toWikiLang } from './_lib/wikiLang.js'
+import { APP_IDENTITY } from './_lib/identity.js'
 
 /**
  * GET /api/wiki?title=<url-encoded wikipedia page title>
@@ -15,7 +16,6 @@ import { toWikiLang } from './_lib/wikiLang.js'
  * with `explaintext=1` instead — that actually returns plain text.
  */
 
-const UA = 'Wander/1.0 (Even Realities G2 companion app; steven.lao30@gmail.com)'
 const PAGE_SIZE_CHARS = 380
 const FETCH_TIMEOUT_MS = 8000
 
@@ -155,7 +155,7 @@ async function fetchWithTimeout(url: string): Promise<Response> {
   const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS)
   try {
     return await fetch(url, {
-      headers: { 'User-Agent': UA, Accept: 'application/json' },
+      headers: { 'User-Agent': APP_IDENTITY, Accept: 'application/json' },
       signal: ctrl.signal,
     })
   } finally {

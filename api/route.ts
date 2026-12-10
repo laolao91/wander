@@ -1,6 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { resolveLang } from './_lib/lang.js'
 import { applyCors } from './_lib/cors.js'
+import { APP_IDENTITY } from './_lib/identity.js'
 
 /**
  * GET /api/route?fromLat&fromLng&toLat&toLng
@@ -15,7 +16,6 @@ import { applyCors } from './_lib/cors.js'
  * lat/lng on the wire and flip inside the handler.
  */
 
-const UA = 'Wander/1.0 (Even Realities G2 companion app; steven.lao30@gmail.com)'
 const FETCH_TIMEOUT_MS = 10000
 
 // Languages ORS supports for turn-by-turn instructions. Anything outside
@@ -120,14 +120,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const timer = setTimeout(() => ctrl.abort(), FETCH_TIMEOUT_MS)
 
     const orsRes = await fetch(
-      'https://api.openrouteservice.org/v2/directions/foot-walking/geojson',
+      'https://api.heigit.org/openrouteservice/v2/directions/foot-walking/geojson',
       {
         method: 'POST',
         headers: {
           Authorization: apiKey,
           'Content-Type': 'application/json',
           Accept: 'application/geo+json',
-          'User-Agent': UA,
+          'User-Agent': APP_IDENTITY,
         },
         body: JSON.stringify(body),
         signal: ctrl.signal,
