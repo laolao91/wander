@@ -4,4 +4,6 @@ export function evaluate(
   status: number,
   contentType: string,
   body: string,
+  otherBody?: string,
 ): { ok: boolean; message: string }
+export function checkUrl(base: string, path: string): string

@@ -56,6 +56,11 @@ const MILES_TO_METERS = 1609.344
 const WALK_METERS_PER_MINUTE = 80 // ~5 km/h
 const DEDUP_RADIUS_M = 25 // names must also be similar to merge
 const WIKI_TIMEOUT_MS = 8000
+// Ask for spares, because some pages turn out not to be places.
+const WIKI_REQUEST_LIMIT = 60
+const WIKI_KEEP = 30
+// Wikipedia sends 20 summaries at a time.
+const WIKI_MAX_FOLLOW_UPS = WIKI_REQUEST_LIMIT / 20 - 1
 // Overpass mirrors are raced in parallel, so this is the max any single
 // mirror gets before we give up on it. Must stay well under Vercel's
 // serverless function limit (10s Hobby). Overpass's own timeout directive
@@ -220,19 +225,23 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     // including categories OSM alone can satisfy. fetchOverpass already
     // returns [] internally when every mirror fails (see raceOverpass), so
     // it doesn't need the same treatment here.
+    const NO_WIKI: WikiResult = { places: [], nonPlaces: [] }
     const [wiki, osm] = await Promise.all([
       wantsWikiCategories
         ? fetchWikipedia(lat, lng, radiusM, lang).catch((err) => {
             const msg = err instanceof Error ? err.message : 'unknown error'
             console.error('[poi] wikipedia source failed, degrading to OSM-only', msg)
-            return []
+            return NO_WIKI
           })
-        : Promise.resolve([]),
+        : Promise.resolve(NO_WIKI),
       wantsOverpass ? fetchOverpass(lat, lng, radiusM, enabled) : Promise.resolve([]),
     ])
-    console.log('[poi] sources', JSON.stringify({ wiki: wiki.length, osm: osm.length }))
+    console.log('[poi] sources', JSON.stringify({ wiki: wiki.places.length, osm: osm.length }))
 
-    const deduped = dedupe([...wiki, ...osm])
+    // Installed apps replace the current screen, even mid-navigation, when
+    // a refresh comes back empty. A radio station beats that.
+    const found = [...wiki.places, ...osm]
+    const deduped = dedupe(found.length > 0 ? found : wiki.nonPlaces)
     const filtered = deduped.filter((p) => enabled.has(p.category))
     const allMerged = filtered
       .map((p) => enrichDistance(p, lat, lng))
@@ -271,12 +280,14 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
 // ─── Wikipedia ─────────────────────────────────────────────────────────────
 
+type WikiResult = { places: LiteP[]; nonPlaces: LiteP[] }
+
 async function fetchWikipedia(
   lat: number,
   lng: number,
   radiusM: number,
   lang: string,
-): Promise<Omit<Poi, 'distanceMiles' | 'distanceMeters' | 'bearingDegrees' | 'walkMinutes'>[]> {
+): Promise<WikiResult> {
   // Wikipedia caps geosearch radius at 10000m.
   const safeRadius = Math.min(Math.round(radiusM), 10000)
   const params = new URLSearchParams({
@@ -284,13 +295,13 @@ async function fetchWikipedia(
     generator: 'geosearch',
     ggscoord: `${lat}|${lng}`,
     ggsradius: String(safeRadius),
-    ggslimit: '30',
+    ggslimit: String(WIKI_REQUEST_LIMIT),
     prop: 'coordinates|extracts|description',
     // Defaults to 10, which silently drops every later page.
     colimit: 'max',
     exintro: '1',
     explaintext: '1',
-    exlimit: 'max', // 20 per request; the rest come from the follow-up below
+    exlimit: 'max', // 20 per request; the rest come from the follow-ups below
     format: 'json',
     formatversion: '2',
     origin: '*',
@@ -313,7 +324,7 @@ async function fetchWikipedia(
     query?: { pages?: WikiPage[] }
   }
 
-  // One time budget covers both requests.
+  // One time budget covers every request.
   const ctrl = new AbortController()
   const timer = setTimeout(() => ctrl.abort(), WIKI_TIMEOUT_MS)
   const request = async (extra: Record<string, string | number> = {}): Promise<WikiReply> => {
@@ -331,23 +342,24 @@ async function fetchWikipedia(
   try {
     const first = await request()
     pages = first.query?.pages ?? []
-    if (first.continue) {
-      try {
-        const rest = await request(first.continue)
+    try {
+      let next = first.continue
+      for (let i = 0; next && i < WIKI_MAX_FOLLOW_UPS; i++) {
+        const rest = await request(next)
         const extracts = new Map(rest.query?.pages?.map((p) => [p.pageid, p.extract]))
         pages = pages.map((p) => ({ ...p, extract: p.extract ?? extracts.get(p.pageid) }))
-      } catch (err) {
-        // Summaries are a bonus; losing them must not lose the places.
-        console.warn('[poi] remaining wikipedia summaries failed', err)
+        next = rest.continue
       }
+    } catch (err) {
+      // Summaries are a bonus; losing them must not lose the places.
+      console.warn('[poi] remaining wikipedia summaries failed', err)
     }
   } finally {
     clearTimeout(timer)
   }
 
-  return pages
-    .filter((p) => p.coordinates?.[0] && !isNonPlace(p.description))
-    .map((p) => {
+  const toPois = (selected: WikiPage[]): LiteP[] =>
+    selected.map((p) => {
       const coord = p.coordinates![0]
       const wikiTitle = p.title.replace(/\s/g, '_')
       return {
@@ -365,6 +377,15 @@ async function fetchWikipedia(
         source: 'wikipedia' as const,
       }
     })
+
+  const distance = (p: WikiPage) => haversine(lat, lng, p.coordinates![0].lat, p.coordinates![0].lon)
+  const nearest = pages
+    .filter((p) => p.coordinates?.[0])
+    .sort((a, b) => distance(a) - distance(b))
+  return {
+    places: toPois(nearest.filter((p) => !isNonPlace(p.description)).slice(0, WIKI_KEEP)),
+    nonPlaces: toPois(nearest.filter((p) => isNonPlace(p.description)).slice(0, WIKI_KEEP)),
+  }
 }
 
 // ─── Overpass ──────────────────────────────────────────────────────────────
@@ -525,13 +546,15 @@ type LiteP = Omit<
 /**
  * Drop near-duplicate POIs. Two results collapse if they are within
  * DEDUP_RADIUS_M meters AND their names share a meaningful prefix or
- * one contains the other. Wikipedia wins on ties.
+ * one contains the other. Wikipedia wins on ties. Two Wikipedia pages are
+ * never duplicates of each other, however close or similarly named.
  */
 function dedupe(items: LiteP[]): LiteP[] {
   const kept: LiteP[] = []
   for (const item of items) {
     const dupIdx = kept.findIndex(
       (k) =>
+        !(k.source === 'wikipedia' && item.source === 'wikipedia') &&
         haversine(k.lat, k.lng, item.lat, item.lng) < DEDUP_RADIUS_M &&
         namesLikelySame(k.name, item.name),
     )

@@ -17,6 +17,12 @@ describe('isNonPlace', () => {
     'Theatre company in London',
     '2000 mass murder in Queens, New York City',
     'Nonprofit history organization in Queens, New York City',
+    'Skyscraper in Manhattan built for the Singer Manufacturing Company',
+    'Hotel owned by the Trump Corporation',
+    'Former company town in Pennsylvania',
+    'Opera company in New York City',
+    'Historic radio station in Varberg, Sweden',
+    'Radio station building in Kootwijk',
     undefined,
   ])('keeps %s', (description) => {
     expect(isNonPlace(description)).toBe(false)

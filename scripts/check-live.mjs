@@ -1,5 +1,6 @@
 // Checks that the live Wander service really works, not just that it answers.
 // Usage: node scripts/check-live.mjs [base address]
+import { randomUUID } from 'node:crypto'
 import { pathToFileURL } from 'node:url'
 
 const DEFAULT_BASE = 'https://wander-six-phi.vercel.app'
@@ -10,7 +11,12 @@ const CHECKS = [
   { name: 'route', path: '/api/route?fromLat=40.7484&fromLng=-73.9857&toLat=40.7527&toLng=-73.9772' },
   { name: 'poi', path: '/api/poi?lat=40.7484&lng=-73.9857&radius=0.5&categories=landmark' },
   { name: 'wiki', path: '/api/wiki?title=Empire_State_Building' },
-  { name: 'map', path: '/api/map?z=16&x=19298&y=24633' },
+  {
+    name: 'map',
+    path: '/api/map?z=16&x=19298&y=24633',
+    // CARTO once failed by sending one placeholder picture for every tile.
+    otherPath: '/api/map?z=16&x=19302&y=24637',
+  },
   // Warning only until Release 2 replaces the unreliable place source.
   { name: 'food', path: '/api/poi?lat=40.7596&lng=-73.8300&radius=0.5&categories=food', warnOnly: true },
 ]
@@ -18,10 +24,16 @@ const CHECKS = [
 const pass = (message) => ({ ok: true, message })
 const fail = (message) => ({ ok: false, message })
 
-export function evaluate(name, status, contentType, body) {
+/** Unique every time, so Vercel's cached answers can't hide an outage. */
+export function checkUrl(base, path) {
+  return `${base}${path}&_check=${randomUUID()}`
+}
+
+export function evaluate(name, status, contentType, body, otherBody) {
   if (status !== 200) return fail(`HTTP ${status}`)
   if (name === 'map') {
-    return contentType.startsWith('image/') ? pass('image') : fail(`expected an image, got ${contentType}`)
+    if (!contentType.startsWith('image/')) return fail(`expected an image, got ${contentType}`)
+    return body === otherBody ? fail('every tile is the same image') : pass('image')
   }
 
   let data
@@ -45,8 +57,15 @@ export function evaluate(name, status, contentType, body) {
 
 async function runOnce(base, check) {
   try {
-    const r = await fetch(base + check.path, { signal: AbortSignal.timeout(TIMEOUT_MS) })
-    return evaluate(check.name, r.status, r.headers.get('content-type') ?? '', await r.text())
+    const load = async (path) => {
+      const r = await fetch(checkUrl(base, path), { signal: AbortSignal.timeout(TIMEOUT_MS) })
+      return { status: r.status, type: r.headers.get('content-type') ?? '', body: await r.text() }
+    }
+    const [main, other] = await Promise.all([
+      load(check.path),
+      check.otherPath ? load(check.otherPath) : undefined,
+    ])
+    return evaluate(check.name, main.status, main.type, main.body, other?.body)
   } catch (err) {
     return fail(err instanceof Error ? err.message : 'request failed')
   }

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { evaluate } from '../../scripts/check-live.mjs'
+import { evaluate, checkUrl } from '../../scripts/check-live.mjs'
 
 const JSON_TYPE = 'application/json; charset=utf-8'
 const poiBody = (names: string[]) => JSON.stringify({ items: names.map((name) => ({ name })) })
@@ -26,6 +26,16 @@ describe('live check', () => {
     ['map', 'not an image', '{}'],
   ] as const)('%s fails: %s', (name, _why, body) => {
     expect(evaluate(name, 200, JSON_TYPE, body).ok).toBe(false)
+  })
+
+  it('fails when every map tile is the same placeholder image', () => {
+    expect(evaluate('map', 200, 'image/png', 'SAME', 'SAME').ok).toBe(false)
+    expect(evaluate('map', 200, 'image/png', 'ONE', 'TWO').ok).toBe(true)
+  })
+
+  it('never asks for the same address twice, so cached answers cannot hide an outage', () => {
+    const base = 'https://example.test'
+    expect(checkUrl(base, '/api/wiki?title=X')).not.toBe(checkUrl(base, '/api/wiki?title=X'))
   })
 
   it('fails on an error status and says which', () => {

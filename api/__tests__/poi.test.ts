@@ -277,4 +277,47 @@ describe('poi handler wikipedia completeness', () => {
     ])
     expect(items.map((i) => i.name)).toEqual(['Place 2'])
   })
+
+  it('keeps non-places rather than returning an empty list', async () => {
+    // Installed apps replace the current screen on an empty refresh.
+    const { items } = await run([
+      { query: { pages: [page(1, { description: 'Radio station in New York City' })] } },
+    ])
+    expect(items.map((i) => i.name)).toEqual(['Place 1'])
+  })
+
+  it('asks for extra places so non-places do not use up the 30', async () => {
+    const pages = Array.from({ length: 60 }, (_, i) =>
+      page(i + 1, i < 25 ? { description: 'Radio station in New York City' } : {}),
+    )
+    const spy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response(JSON.stringify({ query: { pages } })))
+    const names: string[] = []
+    for (const offset of ['0', '20']) {
+      const { req, res } = mockReqRes({
+        lat: '40.7', lng: '-73.9', categories: 'landmark', lang: 'en', radius: '1.5', offset,
+      })
+      await handler(req, res)
+      names.push(...(res.body as Body).items.map((i) => i.name))
+    }
+    expect(new URL(String(spy.mock.calls[0][0])).searchParams.get('ggslimit')).toBe('60')
+    // The nearest 30 real places: numbers 26 to 55.
+    expect(names).toEqual(Array.from({ length: 30 }, (_, i) => `Place ${i + 26}`))
+  })
+
+  it('keeps neighbouring Wikipedia places with similar names', async () => {
+    const here = { coordinates: [{ lat: 40.7, lon: -73.9 }] }
+    const { items } = await run([
+      {
+        query: {
+          pages: [
+            page(1, { ...here, title: 'Empire State Building' }),
+            page(2, { ...here, title: '1945 Empire State Building B-25 crash' }),
+          ],
+        },
+      },
+    ])
+    expect(items).toHaveLength(2)
+  })
 })

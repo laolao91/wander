@@ -1,6 +1,8 @@
-const BROADCASTER = /\b(radio|television|tv) station\b/i
-const COMPANY = /\b(company|corporation)\b/i
-const PHYSICAL_PLACE = /\b(building|headquarters|theatre|theater|historic|museum)\b/i
+// The subject of the description: everything before its first qualifier, so
+// "Skyscraper built for the Singer Company" is judged on "Skyscraper".
+const QUALIFIER = /,|\(|\b(?:in|of|by|for|built|owned)\b/i
+const NON_PLACE = /\b(?:(?:radio|television|tv) station|company|corporation)$/i
+const VISITABLE = /\b(?:historic|former|museum|theatre|theater|opera|ballet|dance)\b/i
 
 /**
  * True when Wikipedia's short description says a page isn't somewhere to
@@ -11,6 +13,6 @@ const PHYSICAL_PLACE = /\b(building|headquarters|theatre|theater|historic|museum
  */
 export function isNonPlace(description: string | undefined): boolean {
   if (!description) return false
-  if (BROADCASTER.test(description)) return true
-  return COMPANY.test(description) && !PHYSICAL_PLACE.test(description)
+  const subject = description.split(QUALIFIER)[0].trim()
+  return NON_PLACE.test(subject) && !VISITABLE.test(subject)
 }
