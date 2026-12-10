@@ -28,7 +28,8 @@ export async function readPlaces(key: string): Promise<{ places: RawPlace[]; fre
 
 export async function savePlaces(key: string, places: RawPlace[]): Promise<void> {
   const entry: Entry = { savedAt: Date.now(), places }
-  await quietly(() => getCache().set(key, entry, { ttl: KEEP_SECONDS }))
+  // Without a name, Vercel displays the key, which holds a location.
+  await quietly(() => getCache().set(key, entry, { ttl: KEEP_SECONDS, name: 'places' }))
 }
 
 /** The cache is a bonus: errors and slowness become null. */

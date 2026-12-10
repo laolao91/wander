@@ -157,6 +157,25 @@ describe('background refresh', () => {
 
   })
 
+  describe('during an outage', () => {
+    const refresh = (pois: Poi[], isBackgroundRefresh: boolean): Event => ({
+      type: 'pois-loaded', pois, hasMore: false, mode: 'replace', isBackgroundRefresh, degraded: true,
+    })
+
+    it.each(inUse)('keeps the fuller list on $name', (screen) => {
+      const start: AppState = { ...listState(), screen }
+      expect(reduce(start, refresh([POI_A], true)).state).toBe(start)
+    })
+
+    it('takes a list that is at least as full', () => {
+      expect(reduce(listState(), refresh([POI_B, POI_A], true)).state.poiList).toEqual([POI_B, POI_A])
+    })
+
+    it('always takes what the user asked for', () => {
+      expect(reduce(listState(), refresh([POI_A], false)).state.poiList).toEqual([POI_A])
+    })
+  })
+
   it('still shows a failure the user caused', () => {
     expect(reduce(listState(), failed('network', false)).state.screen.name).toBe('ERROR_NETWORK')
   })

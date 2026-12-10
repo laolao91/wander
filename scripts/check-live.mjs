@@ -19,7 +19,7 @@ const CHECKS = [
   },
   {
     name: 'food',
-    path: '/api/poi?lat=40.7596&lng=-73.8300&radius=0.5&categories=food&client=1.13.3',
+    path: foodPath,
   },
 ]
 
@@ -29,6 +29,12 @@ const fail = (message) => ({ ok: false, message })
 /** Unique every time, so Vercel's cached answers can't hide an outage. */
 export function checkUrl(base, path) {
   return `${base}${path}&_check=${randomUUID()}`
+}
+
+/** A new spot each time, so saved place results can't hide an outage either. */
+export function foodPath() {
+  const lat = (40.7596 + (Math.random() - 0.5) * 0.019).toFixed(4)
+  return `/api/poi?lat=${lat}&lng=-73.8300&radius=0.5&categories=food&client=1.13.3`
 }
 
 export function evaluate(name, status, contentType, body, otherBody) {
@@ -67,7 +73,7 @@ async function runOnce(base, check) {
       return { status: r.status, type: r.headers.get('content-type') ?? '', body: await r.text() }
     }
     const [main, other] = await Promise.all([
-      load(check.path),
+      load(typeof check.path === 'function' ? check.path() : check.path),
       check.otherPath ? load(check.otherPath) : undefined,
     ])
     return evaluate(check.name, main.status, main.type, main.body, other?.body)

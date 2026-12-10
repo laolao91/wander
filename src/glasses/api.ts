@@ -141,6 +141,8 @@ export interface FetchPoisInput {
 export interface PoiPage {
   items: Poi[]
   hasMore: boolean
+  /** A source was down, so some places may be missing. */
+  degraded?: boolean
 }
 
 export async function fetchPois(input: FetchPoisInput): Promise<PoiPage> {
@@ -160,7 +162,12 @@ export async function fetchPois(input: FetchPoisInput): Promise<PoiPage> {
   const version = typeof __APP_VERSION__ === 'undefined' ? '' : __APP_VERSION__
   if (version) params.set('client', version)
 
-  return getJson<PoiPage>('/poi', params, input.signal)
+  const page = await getJson<PoiPage>('/poi', params, input.signal)
+  if (page.degraded && page.items.length === 0 && !input.offset) {
+    // An outage, not an empty area.
+    throw new ApiError('Places are temporarily unavailable.', '/poi', 503)
+  }
+  return page
 }
 
 export interface FetchWikiInput {

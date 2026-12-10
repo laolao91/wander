@@ -144,14 +144,26 @@ describe('place sources', () => {
     expect(b.items[0].distanceMeters).toBe(33)
   })
 
-  it('works out open now when asked, not when saved', async () => {
+  it('never guesses open now, because the server does not know the local time', async () => {
     geoapify = geo({ ...CAFE, opening_hours: 'Mo-Su 08:00-18:00' })
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date(2026, 11, 10, 12))
-    expect((await ask()).items[0].isOpenNow).toBe(true)
-    vi.setSystemTime(new Date(2026, 11, 10, 22))
-    expect((await ask()).items[0].isOpenNow).toBe(false)
-    vi.useRealTimers()
+    expect((await ask()).items[0]).toMatchObject({ isOpenNow: null, openingHours: 'Mo-Su 08:00-18:00' })
+  })
+
+  it.each([[[null]], [[{ name: 5 }]], [['text']]])('survives damaged saved places %o', async (places) => {
+    await ask()
+    for (const entry of store.values()) entry.places = places
+    wikipedia = wiki({ pageid: 1, title: 'Tower', coordinates: [{ lat: 40.7, lon: -73.9 }] })
+    const { status, names } = await ask()
+    expect(status).toBe(200)
+    expect(names).toContain('Tower')
+  })
+
+  it('tries Overpass when the older saved result is empty', async () => {
+    geoapify = geo()
+    await ask()
+    for (const entry of store.values()) entry.savedAt -= 25 * 3_600_000
+    geoapify = broken(429)
+    expect((await ask()).names).toEqual(['OSM Park'])
   })
 
   it("drops places beyond the user's own radius", async () => {

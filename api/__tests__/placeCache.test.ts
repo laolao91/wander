@@ -3,7 +3,7 @@ import type { Category } from '../_lib/category.js'
 import type { RawPlace } from '../_lib/geoapify.js'
 
 const store = new Map<string, unknown>()
-const set = vi.fn(async (key: string, value: unknown, _options?: { ttl?: number }) => void store.set(key, value))
+const set = vi.fn(async (key: string, value: unknown, _options?: { ttl?: number; name?: string }) => void store.set(key, value))
 const get = vi.fn(async (key: string) => store.get(key))
 vi.mock('@vercel/functions', () => ({ getCache: () => ({ get, set }) }))
 
@@ -52,6 +52,11 @@ describe('placeCache', () => {
     expect(await readPlaces('k')).toEqual({ places, fresh: true })
     vi.advanceTimersByTime(2 * HOUR)
     expect(await readPlaces('k')).toEqual({ places, fresh: false })
+  })
+
+  it('does not reveal locations in the display name', async () => {
+    await savePlaces(cacheKey(query()), places)
+    expect(set.mock.calls.at(-1)?.[2]?.name).toBe('places')
   })
 
   it('returns null when nothing usable is saved', async () => {

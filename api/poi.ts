@@ -9,27 +9,9 @@ import { searchGeoapify, type RawPlace } from './_lib/geoapify.js'
 import { areaOf, cacheKey, readPlaces, savePlaces } from './_lib/placeCache.js'
 import { isNonPlace } from './_lib/nonPlace.js'
 import { isViolentEvent } from './_lib/violentEvent.js'
-import { createRequire } from 'module'
-
-const _require = createRequire(import.meta.url)
-
-interface OpeningHoursInstance {
-  getState(date?: Date): boolean
-  getNextChange(date?: Date): Date | undefined
-}
-// opening_hours is a CJS module. Use createRequire (ESM-safe) so we can
-// load it in the Vercel serverless environment where "type":"module" makes
-// bare require() unavailable.
-const OpeningHoursParser = _require('opening_hours') as {
-  new(
-    value: string,
-    nominatim_object?: null,
-    optional_conf_parm?: Record<string, unknown>,
-  ): OpeningHoursInstance
-}
 
 /**
- * GET /api/poi?lat=&lng=&radius=&categories=&offset=
+ * GET /api/poi?lat=&lng=&radius=&categories=&offset=&client=
  *
  * Fetches + merges nearby points of interest from Wikipedia GeoSearch
  * and OpenStreetMap Overpass. Sorted ascending by walking distance.
@@ -224,6 +206,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             categories: enabled,
             lang,
             useGeoapify: showsCredits(req.query.client),
+          }).catch((err): PlacesResult => {
+            console.error('[poi] places failed', err instanceof Error ? err.message : 'unknown error')
+            return { places: [], degraded: true }
           })
         : Promise.resolve(NOTHING),
     ])
@@ -326,7 +311,7 @@ async function findPlaces(q: {
   } catch (err) {
     console.error('[poi] geoapify failed', err instanceof Error ? err.message : 'unknown error')
   }
-  if (saved) return { places: forUser(saved.places), degraded: true }
+  if (saved && saved.places.length > 0) return { places: forUser(saved.places), degraded: true }
 
   const backup = await fetchOverpass(
     q.lat,
@@ -349,7 +334,8 @@ function rawToPoi(p: RawPlace): LiteP {
     wikiTitle: null,
     wikiSummary: null,
     websiteUrl: p.websiteUrl,
-    ...parseOpeningHours(p.hoursRaw),
+    openingHours: p.hoursRaw,
+    isOpenNow: null, // would need the place's time zone
     source: 'osm',
   }
 }
@@ -524,9 +510,6 @@ out center tags 100;`
         tags.url ||
         null
 
-      const ohRaw = tags.opening_hours ?? null
-      const { openingHours, isOpenNow } = parseOpeningHours(ohRaw)
-
       return {
         id: `osm_${el.type[0]}${el.id}`,
         name,
@@ -537,8 +520,8 @@ out center tags 100;`
         wikiTitle: null,
         wikiSummary: null,
         websiteUrl: website,
-        openingHours,
-        isOpenNow,
+        openingHours: tags.opening_hours ?? null,
+        isOpenNow: null, // would need the place's time zone
         source: 'osm' as const,
       }
     })
@@ -709,19 +692,6 @@ function clamp(n: number, lo: number, hi: number): number {
 // by the diagnostic log line above — not for any distance/geo calculations.
 export function roundCoord(n: number): number {
   return Math.round(n * 100) / 100
-}
-
-function parseOpeningHours(raw: string | null): {
-  openingHours: string | null
-  isOpenNow: boolean | null
-} {
-  if (!raw) return { openingHours: null, isOpenNow: null }
-  try {
-    const oh = new OpeningHoursParser(raw, null, { mode: 0 })
-    return { openingHours: raw, isOpenNow: oh.getState() }
-  } catch {
-    return { openingHours: raw, isOpenNow: null }
-  }
 }
 
 function truncateSummary(s: string | null, max = 280): string | null {

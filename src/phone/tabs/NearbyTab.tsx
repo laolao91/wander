@@ -306,11 +306,7 @@ export function NearbyTab({ state, dispatch }: NearbyTabProps) {
                       )}
                       <div className="flex items-center gap-2 text-[12px] text-text-dim mb-2">
                         <span>~{poi.walkMinutes} min walk</span>
-                        {poi.isOpenNow !== null && (
-                          <span className={poi.isOpenNow ? 'text-green-500' : 'text-red-400'}>
-                            · {poi.isOpenNow ? 'Open now' : 'Closed'}
-                          </span>
-                        )}
+                        {poi.openingHours && <span>· {poi.openingHours}</span>}
                       </div>
                       <div className="flex gap-4">
                         <a

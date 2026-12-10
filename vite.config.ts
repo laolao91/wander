@@ -2,6 +2,7 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import path from 'node:path'
+import pkg from './package.json' with { type: 'json' }
 
 // In production the app and its /api/* serverless functions are served
 // from the same Vercel origin, so relative `fetch('/api/poi')` just
@@ -19,7 +20,7 @@ export default defineConfig(({ mode }) => {
     // Inject package.json version at build time so the phone UI can show it
     // without importing package.json at runtime.
     define: {
-      __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? ''),
+      __APP_VERSION__: JSON.stringify(pkg.version),
     },
     resolve: {
       alias: {

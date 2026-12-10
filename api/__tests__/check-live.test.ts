@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { evaluate, checkUrl } from '../../scripts/check-live.mjs'
+import { evaluate, checkUrl, foodPath } from '../../scripts/check-live.mjs'
 
 const JSON_TYPE = 'application/json; charset=utf-8'
 const poiBody = (names: string[]) => JSON.stringify({ items: names.map((name) => ({ name })) })
@@ -37,6 +37,15 @@ describe('live check', () => {
   it('never asks for the same address twice, so cached answers cannot hide an outage', () => {
     const base = 'https://example.test'
     expect(checkUrl(base, '/api/wiki?title=X')).not.toBe(checkUrl(base, '/api/wiki?title=X'))
+  })
+
+  it('checks food in a different spot each time, so saved results cannot hide an outage', () => {
+    const spots = Array.from({ length: 20 }, () => {
+      const q = new URL(foodPath(), 'https://example.test').searchParams
+      expect(Math.abs(Number(q.get('lat')) - 40.7596)).toBeLessThanOrEqual(0.01)
+      return q.get('lat')
+    })
+    expect(new Set(spots).size).toBeGreaterThan(1)
   })
 
   it('fails on an error status and says which', () => {

@@ -54,6 +54,11 @@ describe('searchGeoapify', () => {
     await expect(searchGeoapify(query())).rejects.toThrow(String(status))
   })
 
+  it('drops places whose name is not text', async () => {
+    stub(JSON.stringify({ features: [{ properties: { name: 5, lat: 1, lon: 2, place_id: 'x', categories: ['leisure.park'] } }, null] }))
+    expect(await searchGeoapify(query())).toEqual([])
+  })
+
   it('throws on a web page', async () => {
     stub('<html>')
     await expect(searchGeoapify(query())).rejects.toThrow()

@@ -90,7 +90,7 @@ export async function searchGeoapify(q: PlaceQuery): Promise<RawPlace[]> {
   }
   if (status !== 200) throw new Error(`geoapify -> ${status}`)
 
-  let features: Array<{ properties?: Properties }> | undefined
+  let features: Array<{ properties?: Properties } | null> | undefined
   try {
     features = (JSON.parse(body) as { features?: typeof features }).features
   } catch {
@@ -99,7 +99,7 @@ export async function searchGeoapify(q: PlaceQuery): Promise<RawPlace[]> {
   if (!Array.isArray(features)) throw new Error('geoapify sent no places list')
 
   return features
-    .map((f) => toPlace(f.properties ?? {}, rows))
+    .map((f) => toPlace(f?.properties ?? {}, rows))
     .filter((p): p is RawPlace => p !== null)
 }
 
@@ -107,7 +107,7 @@ function toPlace(p: Properties, rows: typeof ROWS): RawPlace | null {
   const row = rows.find(([, keys]) =>
     keys.some((key) => p.categories?.some((c) => c === key || c.startsWith(`${key}.`))),
   )
-  if (!row || !p.name || typeof p.lat !== 'number' || typeof p.lon !== 'number') return null
+  if (!row || typeof p.name !== 'string' || !p.name || typeof p.lat !== 'number' || typeof p.lon !== 'number') return null
 
   const raw = p.datasource?.raw
   // OpenStreetMap IDs match the ones Overpass gave, so old favorites still match.

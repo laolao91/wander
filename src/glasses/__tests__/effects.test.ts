@@ -111,6 +111,13 @@ describe('fetch-pois effect', () => {
     expect(dispatched.at(-1)).toEqual({ type: 'pois-failed', reason: 'network', isBackgroundRefresh: false })
   })
 
+  it('passes on that the answer came from backups', async () => {
+    vi.spyOn(api, 'fetchPois').mockResolvedValue({ items: [], hasMore: false, degraded: true })
+    const { runner, dispatched } = makeRunner()
+    await runner.run({ type: 'fetch-pois', offset: 0, mode: 'replace' })
+    expect(dispatched.at(-1)).toMatchObject({ type: 'pois-loaded', degraded: true })
+  })
+
   it('marks background failures as background', async () => {
     const noGps = makeRunner({ geolocate: async () => null })
     await noGps.runner.backgroundRefresh()

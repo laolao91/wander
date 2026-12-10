@@ -1,6 +1,7 @@
 import { ListItem, EmptyState } from 'even-toolkit/web'
 import type { Poi } from '../../glasses/api'
 import { haversine } from '../../glasses/geo'
+import { Credits } from '../components/Credits'
 import { formatDistance } from '../utils/formatDistance'
 
 const CATEGORY_LABEL: Record<string, string> = {
@@ -67,6 +68,7 @@ export function FavoritesTab({ favorites, units, userLocation }: FavoritesTabPro
           />
         )
       })}
+      <Credits />
     </div>
   )
 }

@@ -162,6 +162,7 @@ export class EffectRunner {
         hasMore: page.hasMore,
         mode,
         isBackgroundRefresh,
+        degraded: page.degraded,
         fetchedAt: Date.now(),
       })
     } catch (err) {

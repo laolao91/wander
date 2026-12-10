@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Credits for Geoapify, OpenStreetMap and CARTO on the Nearby and Settings tabs.
 
 ### Fixed
+- "Open now" is replaced by the listed hours: it used the server's clock, so it was often wrong.
 - A failed or empty background refresh no longer replaces the current glasses screen.
 
 ## Server repair - 2026-12-10

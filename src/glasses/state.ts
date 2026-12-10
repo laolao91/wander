@@ -101,6 +101,8 @@ export type Event =
        *  'append' concatenates onto the existing list (load-more). */
       mode: 'replace' | 'append'
       isBackgroundRefresh: boolean
+      /** A source was down, so some places may be missing. */
+      degraded?: boolean
       /** When this page was fetched, as epoch ms — origin: effects.ts. */
       fetchedAt?: number | null
     }
@@ -147,6 +149,15 @@ export interface ReducerResult {
 export function reduce(state: AppState, event: Event): ReducerResult {
   switch (event.type) {
     case 'pois-loaded':
+      // An outage must not swap the list for a shorter one unasked.
+      if (
+        event.isBackgroundRefresh &&
+        event.degraded &&
+        event.pois.length < state.poiList.length &&
+        isInUse(state.screen)
+      ) {
+        return noop(state)
+      }
       return onPoisLoaded(
         state,
         event.pois,

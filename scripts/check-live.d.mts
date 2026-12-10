@@ -7,3 +7,4 @@ export function evaluate(
   otherBody?: string,
 ): { ok: boolean; message: string }
 export function checkUrl(base: string, path: string): string
+export function foodPath(): string
