@@ -5,6 +5,18 @@ All notable changes to Wander will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+Server-only repair; no app update needed.
+
+### Fixed
+- Walking directions: the routing provider retired its old address.
+- Landmarks: up to 30 per search instead of 10.
+- Radio stations, TV stations and companies no longer appear as landmarks (English descriptions only).
+
+### Added
+- Daily check of the live service (`npm run check:live`).
+
 ## [1.13.2] - 2026-08-30
 
 Real-hardware bug fix: the NAV_ACTIVE minimap was showing CARTO's "API Key Required"
