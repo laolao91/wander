@@ -1,0 +1,10 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    { "type": "Feature", "properties": { "name": "Corner Cafe", "lat": 40.7597, "lon": -73.8301, "place_id": "abc1", "categories": ["catering", "catering.cafe", "catering.cafe.coffee"], "website": "https://cafe.example", "opening_hours": "Mo-Su 08:00-18:00", "datasource": { "sourcename": "openstreetmap", "raw": { "osm_id": 111, "osm_type": "n" } } } },
+    { "type": "Feature", "properties": { "name": "Town Museum Garden", "lat": 40.7601, "lon": -73.8302, "place_id": "abc2", "categories": ["entertainment.museum", "leisure.park.garden"], "datasource": { "raw": { "osm_id": 222, "osm_type": "w", "contact:website": "https://museum.example", "opening_hours": "24/7" } } } },
+    { "type": "Feature", "properties": { "lat": 40.7602, "lon": -73.8303, "place_id": "abc3", "categories": ["leisure.park"] } },
+    { "type": "Feature", "properties": { "name": "Rooftop Bar", "lat": 40.7603, "lon": -73.8304, "place_id": "abc4", "categories": ["catering.bar"], "website": "javascript:alert(1)" } },
+    { "type": "Feature", "properties": { "name": "Parking", "lat": 40.7604, "lon": -73.8305, "place_id": "abc5", "categories": ["parking"] } }
+  ]
+}
