@@ -28,6 +28,8 @@ describe('searchGeoapify', () => {
     expect(url.searchParams.get('filter')).toBe('circle:-73.83,40.76,900')
     expect(url.searchParams.get('bias')).toBe('proximity:-73.83,40.76')
     expect(url.searchParams.get('limit')).toBe('60')
+    // Unnamed places can't be shown, so they must not use up the 60.
+    expect(url.searchParams.get('conditions')).toBe('named')
     expect(url.searchParams.get('lang')).toBe('cs')
     expect(url.searchParams.get('categories')).toBe(
       'catering.restaurant,catering.cafe,catering.fast_food',
@@ -76,7 +78,13 @@ describe('searchGeoapify', () => {
     expect(spy).not.toHaveBeenCalled()
   })
 
-  it('gives up after 3 seconds', async () => {
+  it('falls back to English for languages Geoapify rejects', async () => {
+    const spy = stub(fixture)
+    await searchGeoapify({ ...query(), lang: 'fil' })
+    expect(new URL(String(spy.mock.calls[0][0])).searchParams.get('lang')).toBe('en')
+  })
+
+  it('gives up after 5 seconds, not sooner', async () => {
     vi.useFakeTimers()
     vi.spyOn(globalThis, 'fetch').mockImplementation(
       (_url, init) =>
@@ -84,9 +92,15 @@ describe('searchGeoapify', () => {
           init?.signal?.addEventListener('abort', () => reject(new Error('aborted')))
         }),
     )
-    const result = expect(searchGeoapify(query())).rejects.toThrow()
-    await vi.advanceTimersByTimeAsync(3000)
+    let failed = false
+    const result = searchGeoapify(query()).catch(() => {
+      failed = true
+    })
+    await vi.advanceTimersByTimeAsync(4900)
+    expect(failed).toBe(false)
+    await vi.advanceTimersByTimeAsync(100)
     await result
+    expect(failed).toBe(true)
   })
 
   it('keeps the key out of error messages', async () => {

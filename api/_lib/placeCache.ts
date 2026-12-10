@@ -17,7 +17,7 @@ export function areaOf(lat: number, lng: number): { lat: number; lng: number } {
 /** Expects `lat`/`lng` already passed through `areaOf`. */
 export function cacheKey(q: PlaceQuery): string {
   const categories = [...q.categories].sort().join(',')
-  return `wander:places:v1:${q.lat}:${q.lng}:${Math.round(q.radiusM)}:${categories}:${q.lang}`
+  return `wander:places:v2:${q.lat}:${q.lng}:${Math.round(q.radiusM)}:${categories}:${q.lang}`
 }
 
 export async function readPlaces(key: string): Promise<{ places: RawPlace[]; fresh: boolean } | null> {

@@ -53,7 +53,7 @@ const WIKI_MAX_FOLLOW_UPS = WIKI_REQUEST_LIMIT / 20 - 1
 // (`[timeout:N]`) is set lower to encourage fast fail.
 const OVERPASS_TIMEOUT_MS = 7000
 // Shorter when Geoapify has already used part of the time.
-const OVERPASS_FALLBACK_TIMEOUT_MS = 4000
+const OVERPASS_FALLBACK_TIMEOUT_MS = 2500
 // Wider than half an area, so one saved search covers everyone inside it.
 const AREA_MARGIN_M = 100
 // The first app version that shows the credits Geoapify requires.

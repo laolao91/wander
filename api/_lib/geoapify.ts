@@ -3,7 +3,8 @@ import { APP_IDENTITY } from './identity.js'
 import { toWikiLang } from './wikiLang.js'
 
 const ENDPOINT = 'https://api.geoapify.com/v2/places'
-const TIMEOUT_MS = 3000
+// Usually takes about 2 seconds; some searches need more than 3.
+const TIMEOUT_MS = 5000
 const LIMIT = 60
 
 type PlaceCategory = Exclude<Category, 'landmark'>
@@ -63,12 +64,14 @@ export async function searchGeoapify(q: PlaceQuery): Promise<RawPlace[]> {
   if (!apiKey) throw new Error('GEOAPIFY_API_KEY is not set')
 
   const rows = ROWS.filter(([category]) => q.categories.has(category))
+  const isoLang = toWikiLang(q.lang) // Geoapify wants ISO codes, like Wikipedia
   const params = new URLSearchParams({
     categories: rows.flatMap(([, keys]) => keys).join(','),
     filter: `circle:${q.lng},${q.lat},${Math.round(q.radiusM)}`,
     bias: `proximity:${q.lng},${q.lat}`,
     limit: String(LIMIT),
-    lang: toWikiLang(q.lang), // Geoapify wants ISO codes, like Wikipedia
+    conditions: 'named',
+    lang: /^[a-z]{2}$/.test(isoLang) ? isoLang : 'en', // longer codes are rejected
     apiKey,
   })
 

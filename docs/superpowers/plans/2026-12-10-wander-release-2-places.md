@@ -19,7 +19,7 @@
 - Only clients sending `client` of 1.13.3 or higher get Geoapify results.
 - At most 60 places (about 3 credits) per uncached Geoapify search.
 - Exact credits: `Powered by Geoapify`, `© OpenStreetMap contributors`, `© CARTO`.
-- Worst case must fit the 10-second server limit: Geoapify 3 seconds, then Overpass 4 seconds.
+- Worst case must fit the 10-second server limit: Geoapify 5 seconds, then Overpass 2.5 seconds (changed after real searches took 2 to 3.5 seconds).
 - Commit messages end with `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`.
 - Baseline: 509 tests pass, type check clean.
 
