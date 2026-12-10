@@ -22,6 +22,7 @@ describe('live check', () => {
     ['poi', 'radio station present', poiBody(['Empire State Building', 'WAXQ', ...places(10)])],
     ['poi', 'only ten places', poiBody(['Empire State Building', ...places(9)])],
     ['food', 'empty', poiBody([])],
+    ['food', 'running on backups', JSON.stringify({ items: [{ name: 'Cafe' }], degraded: true })],
     ['wiki', 'no pages', JSON.stringify({ pages: [] })],
     ['map', 'not an image', '{}'],
   ] as const)('%s fails: %s', (name, _why, body) => {

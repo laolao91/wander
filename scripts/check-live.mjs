@@ -17,8 +17,10 @@ const CHECKS = [
     // CARTO once failed by sending one placeholder picture for every tile.
     otherPath: '/api/map?z=16&x=19302&y=24637',
   },
-  // Warning only until Release 2 replaces the unreliable place source.
-  { name: 'food', path: '/api/poi?lat=40.7596&lng=-73.8300&radius=0.5&categories=food', warnOnly: true },
+  {
+    name: 'food',
+    path: '/api/poi?lat=40.7596&lng=-73.8300&radius=0.5&categories=food&client=1.13.3',
+  },
 ]
 
 const pass = (message) => ({ ok: true, message })
@@ -45,6 +47,9 @@ export function evaluate(name, status, contentType, body, otherBody) {
 
   const list = { route: data?.steps, wiki: data?.pages, poi: data?.items, food: data?.items }[name]
   if (!Array.isArray(list) || list.length === 0) return fail('empty result')
+
+  // Saved or backup results look fine to users while the real source is down.
+  if (data.degraded) return fail('a place source is down; backups are in use')
 
   if (name === 'poi') {
     const names = list.map((item) => item.name)
@@ -84,13 +89,12 @@ async function main() {
     }),
   )
 
-  for (const { name, ok, warnOnly, message } of results) {
-    const label = ok ? 'PASS' : warnOnly ? 'WARN' : 'FAIL'
+  for (const { name, ok, message } of results) {
+    const label = ok ? 'PASS' : 'FAIL'
     console.log(`${label}  ${name}: ${message}`)
-    if (label === 'WARN') console.log(`::warning::${name}: ${message}`)
     if (label === 'FAIL') console.log(`::error::${name}: ${message}`)
   }
-  if (results.some((r) => !r.ok && !r.warnOnly)) process.exitCode = 1
+  if (results.some((r) => !r.ok)) process.exitCode = 1
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main()
