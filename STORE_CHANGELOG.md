@@ -1,8 +1,11 @@
-v1.13.3 — Reliable places.
+v1.13.3 — Reliable places and directions.
 
+• Fixed: walking directions work again
 • Fixed: restaurants, cafes, parks and museums are back, from a more dependable source
+• New: up to 3x more nearby landmarks, with radio stations and other non-places removed
 • Fixed: a weak connection no longer interrupts your walk or what you're reading
-• Already live: working walking directions, and more landmarks
+• Changed: listed hours replace "Open now", which was often wrong
+• New: map and place credits in the phone app
 
 v1.13.2 — Bug fixes & performance.
 
