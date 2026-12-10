@@ -156,6 +156,10 @@ export async function fetchPois(input: FetchPoisInput): Promise<PoiPage> {
   if (input.sort && input.sort !== 'proximity') params.set('sort', input.sort)
   if (input.limit != null) params.set('limit', String(input.limit))
 
+  // Tells the server this version shows the credits Geoapify requires.
+  const version = typeof __APP_VERSION__ === 'undefined' ? '' : __APP_VERSION__
+  if (version) params.set('client', version)
+
   return getJson<PoiPage>('/poi', params, input.signal)
 }
 

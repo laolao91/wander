@@ -19,6 +19,7 @@ import { useState } from 'react'
 import { SettingsGroup, ListItem, Toggle, Slider, Card, Select } from 'even-toolkit/web'
 import type { PhoneState, PhoneEvent, CategoryId, RadiusMiles, MaxResults, ManualLocation } from '../types'
 import { ALL_CATEGORIES, RADIUS_CHOICES, MAX_RESULTS_CHOICES } from '../types'
+import { Credits } from '../components/Credits'
 import { LocationSearchForm } from '../components/LocationSearchForm'
 import { SUPPORTED_LANGUAGES } from '../lib/languages'
 
@@ -315,6 +316,7 @@ export function SettingsTab({ state, dispatch }: SettingsTabProps) {
         </p>
       </Card>
 
+      <Credits />
     </div>
   )
 }

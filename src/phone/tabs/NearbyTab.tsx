@@ -13,6 +13,7 @@ import { SectionHeader, ListItem, Loading, EmptyState } from 'even-toolkit/web'
 import { useEffect, useState } from 'react'
 import type { PhoneState, PhoneEvent, ManualLocation } from '../types'
 import type { Poi } from '../../glasses/api'
+import { Credits } from '../components/Credits'
 import { LocationSearchForm } from '../components/LocationSearchForm'
 import { formatDistance } from '../utils/formatDistance'
 import { mapsUrl } from '../utils/mapsUrl'
@@ -347,6 +348,8 @@ export function NearbyTab({ state, dispatch }: NearbyTabProps) {
           </div>
         )
       })}
+
+      <Credits />
     </div>
   )
 }

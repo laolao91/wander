@@ -1,3 +1,9 @@
+v1.13.3 — Reliable places.
+
+• Fixed: restaurants, cafes, parks and museums are back, from a more dependable source
+• Fixed: a weak connection no longer interrupts your walk or what you're reading
+• Already live: working walking directions, and more landmarks
+
 v1.13.2 — Bug fixes & performance.
 
 • Fixed: switching between metric and imperial units now updates your glasses display right away, instead of waiting for the next screen change

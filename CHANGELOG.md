@@ -5,9 +5,18 @@ All notable changes to Wander will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.13.3] - Unreleased
 
-Server-only repair; no app update needed.
+### Added
+- Places come from Geoapify, with saved results and Overpass as backup.
+- Credits for Geoapify, OpenStreetMap and CARTO on the Nearby and Settings tabs.
+
+### Fixed
+- A failed or empty background refresh no longer replaces the current glasses screen.
+
+## Server repair - 2026-12-10
+
+Server-only; no app update needed.
 
 ### Fixed
 - Walking directions: the routing provider retired its old address.
