@@ -104,7 +104,11 @@ export type Event =
       /** When this page was fetched, as epoch ms — origin: effects.ts. */
       fetchedAt?: number | null
     }
-  | { type: 'pois-failed'; reason: 'location' | 'network' | 'empty' }
+  | {
+      type: 'pois-failed'
+      reason: 'location' | 'network' | 'empty'
+      isBackgroundRefresh: boolean
+    }
   | { type: 'route-loaded'; route: Route }
   | { type: 'route-failed'; from: { lat: number; lng: number }; to: Poi }
   | { type: 'wiki-loaded'; article: WikiArticle }
@@ -153,6 +157,7 @@ export function reduce(state: AppState, event: Event): ReducerResult {
       )
 
     case 'pois-failed':
+      if (event.isBackgroundRefresh && isInUse(state.screen)) return noop(state)
       return next(state, errorScreenForReason(event.reason))
 
     case 'route-loaded':
@@ -331,6 +336,7 @@ function onPoisLoaded(
 
   // ─── Replace (initial fetch / refresh / settings change) ─────────────
   if (pois.length === 0) {
+    if (isBackgroundRefresh && isInUse(state.screen)) return noop(state)
     const filtersAreNarrow =
       state.settings.radiusMiles < 1.5 ||
       state.settings.categories.length < ALL_CATEGORIES.length
@@ -801,6 +807,11 @@ function goLoading(state: AppState, effect: 'fetch-pois' | null): ReducerResult 
     { name: 'LOADING', message: LOADING_MSG_GEOLOCATE },
     effect ? [{ type: effect, offset: 0, mode: 'replace' }] : [],
   )
+}
+
+/** Screens someone may be using, which a background refresh must not take away. */
+function isInUse(screen: Screen): boolean {
+  return screen.name !== 'LOADING' && !screen.name.startsWith('ERROR_')
 }
 
 function errorScreenForReason(reason: 'location' | 'network' | 'empty'): Screen {

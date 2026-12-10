@@ -128,7 +128,7 @@ export class EffectRunner {
 
     if (!pos) {
       console.warn('[wander][fetch] no position — dispatching pois-failed/location')
-      this.deps.dispatch({ type: 'pois-failed', reason: 'location' })
+      this.deps.dispatch({ type: 'pois-failed', reason: 'location', isBackgroundRefresh })
       return
     }
     this.deps.dispatch({
@@ -166,7 +166,7 @@ export class EffectRunner {
       })
     } catch (err) {
       console.warn('[wander][fetch] failed', err)
-      this.deps.dispatch({ type: 'pois-failed', reason: reasonFor(err) })
+      this.deps.dispatch({ type: 'pois-failed', reason: reasonFor(err), isBackgroundRefresh })
     }
   }
 

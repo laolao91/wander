@@ -99,7 +99,7 @@ describe('fetch-pois effect', () => {
   it('dispatches pois-failed reason=location when geolocation fails', async () => {
     const { runner, dispatched } = makeRunner({ geolocate: async () => null })
     await runner.run({ type: 'fetch-pois', offset: 0, mode: 'replace' })
-    expect(dispatched).toEqual([{ type: 'pois-failed', reason: 'location' }])
+    expect(dispatched).toEqual([{ type: 'pois-failed', reason: 'location', isBackgroundRefresh: false }])
   })
 
   it('dispatches pois-failed reason=network when fetchPois throws', async () => {
@@ -108,7 +108,18 @@ describe('fetch-pois effect', () => {
     )
     const { runner, dispatched } = makeRunner()
     await runner.run({ type: 'fetch-pois', offset: 0, mode: 'replace' })
-    expect(dispatched.at(-1)).toEqual({ type: 'pois-failed', reason: 'network' })
+    expect(dispatched.at(-1)).toEqual({ type: 'pois-failed', reason: 'network', isBackgroundRefresh: false })
+  })
+
+  it('marks background failures as background', async () => {
+    const noGps = makeRunner({ geolocate: async () => null })
+    await noGps.runner.backgroundRefresh()
+    expect(noGps.dispatched.at(-1)).toMatchObject({ reason: 'location', isBackgroundRefresh: true })
+
+    vi.spyOn(api, 'fetchPois').mockRejectedValue(new api.ApiError('boom', '/poi', 500))
+    const offline = makeRunner()
+    await offline.runner.backgroundRefresh()
+    expect(offline.dispatched.at(-1)).toMatchObject({ reason: 'network', isBackgroundRefresh: true })
   })
 
   it('treats 400 from /api/poi as a location failure', async () => {
@@ -117,7 +128,7 @@ describe('fetch-pois effect', () => {
     )
     const { runner, dispatched } = makeRunner()
     await runner.run({ type: 'fetch-pois', offset: 0, mode: 'replace' })
-    expect(dispatched.at(-1)).toEqual({ type: 'pois-failed', reason: 'location' })
+    expect(dispatched.at(-1)).toEqual({ type: 'pois-failed', reason: 'location', isBackgroundRefresh: false })
   })
 
   it('backgroundRefresh sets isBackgroundRefresh=true and uses replace mode', async () => {

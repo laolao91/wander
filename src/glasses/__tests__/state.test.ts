@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { reduce, INITIAL_STATE, type AppState } from '../state'
+import { reduce, INITIAL_STATE, type AppState, type Event } from '../state'
 import { DEFAULT_SETTINGS } from '../screens/types'
 import type { Poi, RouteStep } from '../api'
 
@@ -131,6 +131,41 @@ describe('pois-loaded', () => {
 // ─── Background refresh stash ──────────────────────────────────────────
 
 describe('background refresh', () => {
+  const article = { title: 'T', summary: '', pages: ['a', 'b'], totalPages: 2, lang: 'en' }
+  const route = { totalDistanceMeters: 1, totalDurationSeconds: 1, steps: [], geometry: [], language: 'en' }
+  const inUse: Array<AppState['screen']> = [
+    { name: 'POI_LIST', pois: [POI_A, POI_B], hasMore: false, displayOffset: 0, cursorIndex: 1 },
+    { name: 'POI_DETAIL', poi: POI_A },
+    { name: 'POI_ACTIONS', poi: POI_A, actions: ['back'], cursorIndex: 0 },
+    { name: 'NAV_ACTIVE', destination: POI_A, route, currentStepIndex: 0, position: null, arrived: false },
+    { name: 'WIKI_READ', fromPoi: POI_A, article, pageIndex: 1 },
+  ]
+  const failed = (reason: 'location' | 'network', isBackgroundRefresh: boolean) =>
+    ({ type: 'pois-failed', reason, isBackgroundRefresh }) as const
+  const empty: Event = {
+    type: 'pois-loaded', pois: [], hasMore: false, mode: 'replace', isBackgroundRefresh: true,
+  }
+
+  describe.each(inUse)('on $name', (screen) => {
+    const start: AppState = { ...listState(), screen }
+
+    it.each<Event>([failed('location', true), failed('network', true), empty])('ignores %o', (event) => {
+      const result = reduce(start, event)
+      expect(result.state).toBe(start)
+      expect(result.effects).toEqual([])
+    })
+
+  })
+
+  it('still shows a failure the user caused', () => {
+    expect(reduce(listState(), failed('network', false)).state.screen.name).toBe('ERROR_NETWORK')
+  })
+
+  it('still reports a background failure while loading', () => {
+    const start: AppState = { ...listState(), screen: { name: 'LOADING', message: '' } }
+    expect(reduce(start, failed('network', true)).state.screen.name).toBe('ERROR_NETWORK')
+  })
+
   it('parks new pois in pendingPoiRefresh while user is in POI_DETAIL', () => {
     const start: AppState = {
       ...listState(),
