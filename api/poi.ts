@@ -5,6 +5,7 @@ import { haversine, bearing } from './_lib/geo.js'
 import { toWikiLang } from './_lib/wikiLang.js'
 import { APP_IDENTITY } from './_lib/identity.js'
 import { isNonPlace } from './_lib/nonPlace.js'
+import { isViolentEvent } from './_lib/violentEvent.js'
 import { createRequire } from 'module'
 
 const _require = createRequire(import.meta.url)
@@ -380,7 +381,7 @@ async function fetchWikipedia(
 
   const distance = (p: WikiPage) => haversine(lat, lng, p.coordinates![0].lat, p.coordinates![0].lon)
   const nearest = pages
-    .filter((p) => p.coordinates?.[0])
+    .filter((p) => p.coordinates?.[0] && !isViolentEvent(p.title, p.description))
     .sort((a, b) => distance(a) - distance(b))
   return {
     places: toPois(nearest.filter((p) => !isNonPlace(p.description)).slice(0, WIKI_KEEP)),

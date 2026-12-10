@@ -14,7 +14,7 @@ New features, and the rest of the v1.14 fix list.
 
 1. **Directions.** Change the route endpoint's host to `api.heigit.org/openrouteservice`; keep the request and response unchanged. Test the existing key on a preview deploy.
 2. **Landmarks.** Request all coordinates (`colimit=max`) and fetch summaries in batches of 20. A failed summary batch must not remove the place.
-3. **Non-places.** Request Wikipedia's short description and drop broadcasters and companies. When unsure, keep the place. Historic event sites stay. Distance order stays.
+3. **Non-places.** Request Wikipedia's short description and drop broadcasters and companies. When unsure, keep the place. Violent events are hidden, but memorials and museums stay (Steven, 2026-12-10). Other historic event sites stay. Distance order stays.
 4. **Outbound contact.** Identify Wander by its production site address, not a personal one.
 5. **Daily check.** A scheduled GitHub Action calls route, places, article and map once a day. Failure triggers GitHub's normal email.
 

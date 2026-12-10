@@ -286,6 +286,17 @@ describe('poi handler wikipedia completeness', () => {
     expect(items.map((i) => i.name)).toEqual(['Place 1'])
   })
 
+  it('hides violent events, even when nothing else is nearby', async () => {
+    const shooting = page(1, { title: 'Old Town shooting', description: 'Mass shooting in Manhattan' })
+    const memorial = page(2, { title: 'Old Town Memorial', description: 'Memorial in Manhattan' })
+    const radio = page(3, { description: 'Radio station in New York City' })
+    const mixed = await run([{ query: { pages: [shooting, memorial] } }])
+    expect(mixed.items.map((i) => i.name)).toEqual(['Old Town Memorial'])
+    vi.restoreAllMocks()
+    const fallback = await run([{ query: { pages: [shooting, radio] } }])
+    expect(fallback.items.map((i) => i.name)).toEqual(['Place 3'])
+  })
+
   it('asks for extra places so non-places do not use up the 30', async () => {
     const pages = Array.from({ length: 60 }, (_, i) =>
       page(i + 1, i < 25 ? { description: 'Radio station in New York City' } : {}),

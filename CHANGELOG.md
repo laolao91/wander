@@ -12,6 +12,7 @@ Server-only repair; no app update needed.
 ### Fixed
 - Walking directions: the routing provider retired its old address.
 - Landmarks: up to 30 per search instead of 10.
+- Violent events no longer appear as landmarks; memorials and museums still do.
 - Radio stations, TV stations and companies no longer appear as landmarks (English descriptions only).
 
 ### Added
